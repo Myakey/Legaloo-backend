@@ -31,6 +31,7 @@ def test_register_happy_path(client: TestClient, fake_db: FakeDB) -> None:
         "name": "Andi Wijaya",
         "email": "andi@legaloo.id",
         "dailyGoalMinutes": 10,
+        "role": "LEARNER",
     }
 
 

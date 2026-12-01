@@ -2,16 +2,18 @@
 
 State, progress and the current course are computed here on every request,
 never stored. Differences from queries.sql are additive only: the level
-`title` and `c.unit_number` are selected, and `$2` optionally filters to one
+`title` and `c.unit_number` are selected, and `:course_id` optionally filters to one
 course (the `cur` CTE still looks at all courses, so `is_current` is unchanged).
 """
 
 import json
 from dataclasses import dataclass
+from typing import Any
 
-import asyncpg
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncSession
 
-from ..db.session import get_pool
+from ..db import session as db
 
 
 @dataclass(frozen=True)
@@ -34,9 +36,11 @@ class CourseState:
     levels: list[LevelState]
 
 
-_COURSES_SQL = """
+# Kept as SQL (tested in db/queries.sql) rather than rebuilt with the expression
+# API. Bind params use cast(...) because `:name::type` confuses text() parsing.
+_COURSES_SQL = text("""
 with done as (
-  select course_id, level_position, completed_at from level_completions where user_id = $1::uuid
+  select course_id, level_position, completed_at from level_completions where user_id = cast(:user_id as uuid)
 ),
 cur as (
   select coalesce(
@@ -58,12 +62,12 @@ select c.id, c.number, c.title, c.unit_number, c.unit_label,
           else 'LOCKED' end) order by l.position) as levels
 from courses c join levels l on l.course_id=c.id
 left join done d on d.course_id=l.course_id and d.level_position=l.position
-where ($2::int is null or c.id = $2::int)
+where (cast(:course_id as int) is null or c.id = cast(:course_id as int))
 group by c.id order by c.number
-"""
+""")
 
 
-def _course(r: asyncpg.Record) -> CourseState:
+def _course(r: Any) -> CourseState:
     levels = json.loads(r["levels"]) if isinstance(r["levels"], str) else r["levels"]
     return CourseState(
         id=r["id"],
@@ -78,22 +82,20 @@ def _course(r: asyncpg.Record) -> CourseState:
 
 
 async def list_for_user(
-    user_id: str, conn: asyncpg.Connection | None = None
+    user_id: str, session: AsyncSession | None = None
 ) -> list[CourseState]:
-    if conn is not None:
-        rows = await conn.fetch(_COURSES_SQL, user_id, None)
-    else:
-        async with (await get_pool()).acquire() as c:
-            rows = await c.fetch(_COURSES_SQL, user_id, None)
+    async with db.use(session) as s:
+        result = await s.execute(_COURSES_SQL, {"user_id": user_id, "course_id": None})
+        rows = result.mappings().all()
     return [_course(r) for r in rows]
 
 
 async def get_for_user(
-    user_id: str, course_id: int, conn: asyncpg.Connection | None = None
+    user_id: str, course_id: int, session: AsyncSession | None = None
 ) -> CourseState | None:
-    if conn is not None:
-        r = await conn.fetchrow(_COURSES_SQL, user_id, course_id)
-    else:
-        async with (await get_pool()).acquire() as c:
-            r = await c.fetchrow(_COURSES_SQL, user_id, course_id)
+    async with db.use(session) as s:
+        result = await s.execute(
+            _COURSES_SQL, {"user_id": user_id, "course_id": course_id}
+        )
+        r = result.mappings().first()
     return _course(r) if r is not None else None

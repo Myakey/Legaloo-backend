@@ -54,11 +54,11 @@ async def complete_level(
     user: UserRow, course_id: int, level_id: int, req: CompleteRequest
 ) -> CompleteResponse:
     minutes = max(0, min(MAX_MINUTES_PER_COMPLETION, req.minutes_spent))
-    async with session.transaction() as conn:
-        course = await course_repository.get_for_user(user.id, course_id, conn)
+    async with session.transaction() as s:
+        course = await course_repository.get_for_user(user.id, course_id, s)
         _playable_level(course, level_id)
         await progress_repository.record_completion(
-            conn, user.id, course_id, level_id, req.correct, minutes
+            s, user.id, course_id, level_id, req.correct, minutes
         )
     updated = await course_service.get_course(user, course_id)
     progress = await course_service.get_progress(user)

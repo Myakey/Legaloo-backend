@@ -8,13 +8,13 @@ from typing import Literal
 
 from ..core.config import get_settings
 from ..core.http import client
+from ..db.models import EMBEDDING_DIM
 
 _ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/models"
 
-# Must match `vector(768)` in db/schema.sql. gemini-embedding-001 returns 3072
-# dims unless told otherwise. Reduced-dim vectors are not unit-normalized, which
+# EMBEDDING_DIM must match documents.embedding (db/models.py).
+# gemini-embedding-001 returns 3072 dims unless told otherwise. Reduced-dim vectors are not unit-normalized, which
 # is fine for cosine (`<=>`) but not for inner product (`<#>`).
-EMBEDDING_DIM = 768
 
 TaskType = Literal["RETRIEVAL_QUERY", "RETRIEVAL_DOCUMENT"]
 

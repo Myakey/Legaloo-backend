@@ -24,6 +24,9 @@ GENERAL_NOTE_VOICE = "Ini informasi umum ya. "
 FALLBACK_ANSWER = (
     "Maaf, Legaloo belum bisa menjawab sekarang. Coba lagi sebentar lagi ya."
 )
+# The model's stream broke after some text was already sent: say so instead of
+# leaving a half sentence that looks like a complete answer.
+CUT_OFF_NOTE = "\n\nMaaf, jawabannya terputus. Coba tanya lagi ya."
 
 
 async def _retrieve(query: str) -> list[Chunk]:
@@ -51,5 +54,7 @@ async def answer(req: ChatRequest) -> AsyncIterator[str]:
                 yield piece
     except Exception:
         log.exception("generation failed")
+        if produced:
+            yield CUT_OFF_NOTE
     if not produced:
         yield FALLBACK_ANSWER

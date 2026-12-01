@@ -18,6 +18,7 @@ MSG_COURSE_NOT_FOUND = "Kursus tidak ditemukan"
 MSG_LEVEL_NOT_FOUND = "Level tidak ditemukan"
 MSG_LEVEL_LOCKED = "Selesaikan level sebelumnya dulu ya!"
 MSG_INVALID_DATA = "Data yang dikirim tidak valid"
+MSG_ADMIN_ONLY = "Halaman ini khusus admin"
 MSG_NOT_FOUND = "Halaman tidak ditemukan"
 MSG_SERVER_ERROR = "Terjadi kesalahan pada server, coba lagi nanti"
 
@@ -58,7 +59,19 @@ async def _http_error(_: Request, exc: StarletteHTTPException) -> JSONResponse:
     return JSONResponse(_body(detail), status_code=exc.status_code, headers=exc.headers)
 
 
-async def _validation_error(_: Request, exc: RequestValidationError) -> JSONResponse:
+def _admin_validation_error(exc: RequestValidationError) -> JSONResponse:
+    """Admin forms are nested (steps -> content -> options), so `field` is the dotted
+    path of the first bad value, e.g. "steps.2.content.options"."""
+    err = next(iter(exc.errors()), {})
+    loc = [str(p) for p in err.get("loc", ())]
+    field = ".".join(loc[1:]) if loc[:1] == ["body"] else None
+    detail = "Wajib diisi" if err.get("type") == "missing" else MSG_INVALID_DATA
+    return JSONResponse(_body(detail, field or None), status_code=422)
+
+
+async def _validation_error(req: Request, exc: RequestValidationError) -> JSONResponse:
+    if req.url.path.startswith("/admin"):
+        return _admin_validation_error(exc)
     # Report the first error. Never leak Pydantic's English text to the app.
     for err in exc.errors():
         loc = err.get("loc", ())

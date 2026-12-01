@@ -24,4 +24,5 @@ async def me(user: CurrentUser) -> MeResponse:
         name=user.name,
         email=user.email,
         daily_goal_minutes=user.daily_goal_minutes,
+        role=user.role,
     )

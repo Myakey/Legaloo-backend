@@ -12,7 +12,7 @@ transaction as the inserts.
 import asyncio
 
 from legaloo.core.config import get_settings
-from legaloo.db.session import get_pool
+from legaloo.repositories.document_repository import replace_sources
 from legaloo.repositories.lesson_repository import list_read_paragraphs
 from legaloo.services.embedding_service import embed_document
 
@@ -36,18 +36,14 @@ async def main() -> None:
     embeddings = await asyncio.gather(*(embed_one(p) for _, p in paragraphs))
     sources = sorted({title for title, _ in paragraphs})
 
-    async with (await get_pool()).acquire() as conn, conn.transaction():
-        deleted = await conn.execute(
-            "delete from documents where source = any($1::text[])", sources
-        )
-        await conn.executemany(
-            "insert into documents (content, source, embedding) values ($1, $2, $3::vector)",
-            [
-                (text, title, "[" + ",".join(map(str, emb)) + "]")
-                for (title, text), emb in zip(paragraphs, embeddings, strict=True)
-            ],
-        )
-    print(f"{deleted.removeprefix('DELETE ')} old rows removed")
+    deleted = await replace_sources(
+        sources,
+        [
+            (text, title, emb)
+            for (title, text), emb in zip(paragraphs, embeddings, strict=True)
+        ],
+    )
+    print(f"{deleted} old rows removed")
     print(f"inserted {len(paragraphs)} rows from {len(sources)} levels")
 
 

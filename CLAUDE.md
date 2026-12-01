@@ -4,30 +4,29 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-Legaloo backend. It is the server for the **Legaloo Android app**, a Duolingo-style app that teaches basic Indonesian law to young learners through short levels, a daily study goal and a weekly streak. The app lives in a separate repo (`C:\Users\golde\AndroidStudioProjects\Legaloo`, Kotlin + Jetpack Compose, package `org.ambatujudge.legaloo`). This repo (FastAPI, developed in WSL) has two jobs:
+Legaloo backend. It is the server for the **Legaloo Android app**, a Duolingo-style app that teaches basic Indonesian law to young learners through short levels, a daily study goal and a weekly streak. The app lives in a separate repo (`C:\Users\golde\AndroidStudioProjects\Legaloo`, Kotlin + Jetpack Compose, package `org.ambatujudge.legaloo`). This repo (FastAPI, developed in WSL) has three jobs:
 
-1. **"Tanya Legaloo" chat**: a RAG service that answers legal questions in Bahasa Indonesia. Retrieval and prompt assembly run here. Embeddings and generation are remote calls to the Google Gemini API. Vectors live in Supabase Postgres with pgvector. Implemented.
-2. **App data API**: accounts, courses/levels, lesson content and per-user progress. These replace the hard-coded `DummyData` in the app. **Not implemented yet.** This is the current task (below). The full contract is under "App contract".
+1. **"Tanya Legaloo" chat**: a RAG service that answers legal questions in Bahasa Indonesia. Retrieval and prompt assembly run here. Embeddings and generation are remote calls to the Google Gemini API (free tier, no credit card). Vectors live in Supabase Postgres with pgvector. Implemented.
+2. **App data API**: accounts, courses/levels, lesson content and per-user progress. These replace the hard-coded `DummyData` in the app. Implemented. The full contract is under "App contract".
+3. **Admin API** (`/admin/*`) and **admin website** (`/admin-ui`): content authoring (create, edit, reorder and delete courses, levels and steps). Implemented. See "Admin contract". The website is one static page, `src/legaloo/static/admin.html` (plain HTML + JS, no build step), served by FastAPI on the same origin as the API, so it deploys with `vercel --prod` and needs no CORS.
 
-It deploys to Vercel as a Python serverless function. Supabase is used **only as Postgres**. The backend talks to it through asyncpg with `DATABASE_URL`. No Supabase Auth, no supabase-py, no PostgREST.
+It deploys to Vercel as a Python serverless function. Supabase is used **only as Postgres**. The backend talks to it through SQLAlchemy 2.0 (async, asyncpg driver) with `DATABASE_URL`, and the schema is managed with Alembic. No Supabase Auth, no supabase-py, no PostgREST.
 
-## Current task: working backend for the demo (2026-11-24)
+## Status (2026-12-01)
 
-Goal: by demo time, the Android app can register/log in, show real courses and progress, play lessons from the database, complete levels (unlocking the next one), and ask the chat questions. Work in this order and keep each step runnable. If time runs short, cut from the bottom.
+The demo backend (auth, courses, progress, lessons, complete, errors, chat corpus, tests) is done. On 2026-12-01 these were added and verified against a local Postgres+pgvector (`pgserver`), because the Supabase project was paused:
 
-1. **Database.** `db/schema.sql` and `db/seed.sql` are already written and tested. Run them in the Supabase SQL editor (schema first, then seed). `db/queries.sql` has tested SQL for the course-state and streak logic. Port it into the repositories instead of rewriting it.
-2. **Fix the embedding dimension bug.** Send `outputDimensionality: 768` (see Database).
-3. **Auth.** `POST /auth/register`, `POST /auth/login`, `GET /me`. Use your own `users` table, `bcrypt` for hashing and `PyJWT` (HS256) for tokens. Add `JWT_SECRET` and `JWT_EXPIRE_DAYS` (default 30) to `core/config.py` and `.env.example`. A `get_current_user` dependency in `api/deps.py` reads `Authorization: Bearer`. Add `bcrypt` and `pyjwt` to `[project].dependencies`. Both are small and fine for the Vercel bundle.
-4. **Courses and progress.** `GET /courses`, `GET /courses/{courseId}`, `GET /me/progress`.
-5. **Lessons.** `GET /courses/{courseId}/levels/{levelId}/lesson` and `POST /courses/{courseId}/levels/{levelId}/complete`.
-6. **Errors.** One exception handler so every error is `{"detail": "<pesan Indonesia>", "field": <str|null>}`, including 422 validation errors (map them to the AuthValidator messages listed below, never the raw Pydantic text).
-7. **Chat corpus for the demo.** Ingestion is still a stub, so `documents` is empty and RAG returns nothing. Quick fix: add `scripts/ingest_lessons.py` (`ingest` group, run locally) that reads every `READ` step's paragraphs from `lesson_steps`, embeds each paragraph with `RETRIEVAL_DOCUMENT` at 768 dims and inserts it into `documents` with `source` = the level title. Also: when retrieval returns zero chunks, the chat must still answer, with a short note in Indonesian that it is general information. It must not crash or stream an empty response.
-8. **Tests.** Cover the happy path and the main errors for auth, courses and complete. Mock Gemini.
-9. **Deploy.** `vercel`, set env vars (`DATABASE_URL`, `GEMINI_API_KEY`, `JWT_SECRET`) in the Vercel dashboard, then run the smoke test against the deployed URL.
+- **Chat fixes.** `gemini-2.5-flash` is retired (404), so the default is now `gemini-3.5-flash-lite`, with fallback models tried in order on 503/404/429/timeout. Retrieval drops chunks below `MIN_SCORE` (0.65). The prompt forbids markdown, keeps the bot on law topics, and has child-safety rules.
+- **Admin API** with `users.role` (migration `0002`), `scripts/make_admin.py`, and the admin website at `/admin-ui` (chosen over a separate Next.js app for the presentation: one URL, one deploy, no CORS).
+- **Scripts.** `scripts/smoke_test.py` (the "done when" list below) and `scripts/smoke_admin.py`.
 
-Out of scope for the demo: Android-side changes (done separately), password reset, editing the profile, admin endpoints for authoring lessons, real PDF ingestion.
+**To do on the real Supabase DB** once it's restored (unpause it in the Supabase dashboard): `uv run alembic upgrade head` (applies `0002`), run `db/seed.sql`, `uv run python scripts/make_admin.py <email>`, `uv run --group ingest python scripts/ingest_lessons.py`, deploy with `vercel --prod`, then run both smoke scripts against https://legaloo-backend.vercel.app. Then open https://legaloo-backend.vercel.app/admin-ui and log in as the admin. `CORS_ORIGINS` can stay empty (the admin page is same-origin). If Vercel has `LLM_MODEL=gemini-2.5-flash` set, remove it.
 
-**Done when** this smoke test passes locally and against Vercel (`B=http://localhost:8000`):
+**Next (planned, not started):** the tutor features. `POST /chat` gains `mode` (`ASK | HINT | EXPLAIN_WRONG | SIMPLER`) and `context` (`courseId, levelId, stepPosition, chosenOption`). Lesson-moment modes load the exact step from `lesson_steps` instead of using RAG. Then build a law corpus (hand-checked Pasal in a committed `db/law_corpus.jsonl`) for `ASK`. Agree the contract with the Android side first.
+
+Out of scope for now: password reset, editing the profile, real PDF ingestion, new game step kinds (they need Android support first; see "Adding a step kind").
+
+**Done when** `uv run python scripts/smoke_test.py <base-url>` passes locally and against Vercel. It checks:
 
 ```sh
 curl -s -X POST $B/auth/login -H 'content-type: application/json' -d '{"email":"budi@legaloo.id","password":"legaloo123"}'   # -> token + user Budi Santoso
@@ -42,7 +41,7 @@ curl -s -X POST $B/auth/login -H 'content-type: application/json' -d '{"email":"
 curl -N -X POST $B/chat -H 'content-type: application/json' -d '{"query":"Apakah penumpang motor wajib pakai helm?","voice_mode":false}'   # streams an answer
 ```
 
-Re-run `db/seed.sql` after testing and again on the morning of the demo. It resets the demo accounts and dates their progress relative to today (WIB).
+Re-run `db/seed.sql` after testing and again on the morning of a demo. It resets the demo accounts and dates their progress relative to today (WIB). **Careful once admins author content:** Part 1 of the seed rewrites courses 1–4 and deletes extra levels, which wipes admin edits. After that point, run only Part 2 (demo users).
 
 ## Commands
 
@@ -56,8 +55,16 @@ uv run pytest tests/test_health.py::test_health  # single test
 uv run ruff check .                              # lint
 uv run ruff format .                             # format
 uv run --group ingest python scripts/ingest.py ./corpus   # offline ingestion (still a stub)
+uv run --group ingest python scripts/ingest_lessons.py   # embed READ paragraphs into documents (idempotent)
+uv run python scripts/smoke_test.py [base-url]   # end-to-end check; changes Budi's progress, reseed after
+uv run python scripts/smoke_admin.py <email> <pw> [base-url]   # admin end-to-end; cleans up after itself
+uv run python scripts/make_admin.py <email> [--revoke]          # promote an existing account to ADMIN
+uv run alembic upgrade head                      # apply migrations (local only)
+uv run alembic revision --autogenerate -m "..."  # new migration from db/models.py
 vercel                                           # deploy
 ```
+
+**Testing without Supabase:** `pgserver` (pip) runs a throwaway Postgres with pgvector, no Docker or root needed: `uv run --no-project --with pgserver python -c "import pgserver; print(pgserver.get_server('/tmp/pg', cleanup_mode=None).get_uri())"`. Export that URI as `DATABASE_URL` (env vars override `.env`), then run alembic, `psql -f db/seed.sql` and the smoke scripts against it.
 
 Configuration comes from `.env` (copy `.env.example`) and is read by `core/config.py` through pydantic-settings. `DATABASE_URL` and `GEMINI_API_KEY` must be set before `/chat` will work. `/health` needs neither. New settings go in `core/config.py` **and** `.env.example`.
 
@@ -77,9 +84,11 @@ Layering: `api/routes` → `services` → `repositories` → `db`. `schemas/` ho
 `api/routes/chat.py` → `services/chat_service.answer()`, an async generator that runs these steps:
 
 1. `embedding_service.embed_query`: Gemini `embedContent` with `taskType=RETRIEVAL_QUERY`.
-2. `repositories/document_repository.search_similar`: cosine search (`<=>`) over the `documents` table. The embedding is sent as a `'[...]'` string cast to `::vector`, so no pgvector codec is registered on asyncpg.
-3. `prompt_service.build_prompt`: packs chunks up to `MAX_CONTEXT_CHARS`. It picks voice rules (at most 2 sentences, plain text, numbers written as words) or text rules (cite sources). The rules are deliberately repeated after the context. Don't remove the repetition.
-4. `llm_service.stream_completion`: Gemini `streamGenerateContent?alt=sse`. It parses SSE lines and yields text pieces.
+2. `repositories/document_repository.search_similar`: cosine search (`<=>`) over the `documents` table, top `TOP_K`, then drops chunks scoring below `MIN_SCORE` (in Python, after the LIMIT, so the HNSW index is used). Measured with `gemini-embedding-001`@768: on-topic questions score 0.69–0.78, off-topic 0.54–0.59. Re-measure if the embedding model changes. The `Vector` type in `db/models.py` sends the embedding as a `'[...]'` string cast to `vector(768)`, so no pgvector codec (and no numpy) is needed.
+3. `prompt_service.build_prompt`: packs chunks up to `MAX_CONTEXT_CHARS`. It picks voice rules (at most 2 sentences, plain text, numbers written as words) or text rules (plain text without markdown, cite the source by name). Every rule set gets `_SCOPE_AND_SAFETY`: redirect non-law questions to a lesson topic, never ask for personal data, and point children who describe danger or abuse to a trusted adult, SAPA 129 or 112 (verify the hotline before a public release). The rules are deliberately repeated after the context. Don't remove the repetition.
+4. `llm_service.stream_completion`: Gemini `streamGenerateContent?alt=sse`. It parses SSE lines and yields text pieces. It tries `LLM_MODEL`, then each of `LLM_FALLBACK_MODELS`, moving on only if a model fails **before** yielding text (free-tier models 503 under load and get retired with a 404). Per-attempt timeout is 20 s between chunks. If the stream breaks after text was sent, `chat_service` appends `CUT_OFF_NOTE`.
+
+Model notes (2026-12-01, free tier): `gemini-3.5-flash-lite` ~0.7 s and reliable. The bigger `gemini-3.x-flash` models and `gemini-4-hydrogen` were often 503 or timed out. `gemini-2.5-flash` is gone. Google now recommends the Interactions API (`google-genai` ≥ 2.3, `client.interactions.create`). `google-genai` is installed in the `dev` group only, for experiments. The request path still uses plain `httpx` against `streamGenerateContent`, which works and keeps the bundle small. Move to Interactions only after confirming its async streaming fits the route.
 
 The route wraps the generator in a `StreamingResponse` (`text/plain; charset=utf-8`). It streams so voice clients can start TTS early, so keep the path streaming end to end: no buffering the full answer, no middleware that reads the body.
 
@@ -90,21 +99,25 @@ The route wraps the generator in a `StreamingResponse` (`text/plain; charset=utf
 ### Serverless constraints (these drive several design choices)
 
 - **Entrypoint**: Vercel loads `api/index.py`, a shim that adds `src/` to `sys.path` and re-exports `app`. New routers must be registered in `src/legaloo/main.py`.
-- **Bundle size**: Vercel bundles everything reachable and does no tree-shaking. Keep heavy or local-only dependencies (PDF parsing, ML libs, dotenv) in the `ingest` dependency group, never in `[project].dependencies`. Nothing on the request path may import from `scripts/`. `vercel.json` excludes `scripts`, `tests`, `corpus`, `notebooks`, and `.venv` from the function.
-- **Warm-instance reuse**: `core/http.client()` (a shared `httpx.AsyncClient`) and `db/session.get_pool()` (an asyncpg pool, max 4 connections) are lazy module-level singletons. Reuse them instead of creating clients or connections per request. `get_settings()` is `lru_cache`d.
+- **Bundle size**: Vercel bundles everything reachable and does no tree-shaking. Keep heavy or local-only dependencies (PDF parsing, ML libs, dotenv) in the `ingest` dependency group, never in `[project].dependencies`. Nothing on the request path may import from `scripts/`. `vercel.json` excludes `scripts`, `tests`, `alembic`, `corpus`, `notebooks`, and `.venv` from the function. Alembic lives in the `dev` group.
+- **Warm-instance reuse**: `core/http.client()` (a shared `httpx.AsyncClient`) and `db/session.get_engine()` (an async SQLAlchemy engine, pool of 4) are lazy module-level singletons. Reuse them instead of creating clients or connections per request. `get_settings()` is `lru_cache`d.
 - **No local state**: instances are ephemeral and run in parallel. Don't keep sessions, progress or caches that must persist in memory or on disk. Everything durable goes in Postgres.
-- **Supabase pooler**: when connecting through the Supabase transaction pooler (port 6543), asyncpg prepared statements break. Create the pool with `statement_cache_size=0`.
+- **Supabase pooler**: when connecting through the Supabase transaction pooler (port 6543), asyncpg prepared statements break. The engine uses `db/session.POOLER_SAFE_CONNECT_ARGS` (both statement caches off, unique statement names). Keep them on any new engine, including Alembic's.
 - Region is pinned to `sin1`, and the function has a 60s `maxDuration`. A chat answer must finish streaming within that limit.
 
 ### Database
 
-The schema is versioned in `db/` and applied by hand in the Supabase SQL editor (there is no migration tool):
+The schema is defined by the SQLAlchemy models in `src/legaloo/db/models.py` and migrated with Alembic (`alembic/`, config in `alembic.ini`, URL taken from `DATABASE_URL`). Alembic is a dev dependency and runs locally only, never on Vercel.
 
-- `db/schema.sql`: all tables, idempotent. RLS is enabled with **no policies** on every table. The backend connects as `postgres` (bypasses RLS), and the public Supabase REST API can't read anything. Don't add policies, and never put the service-role key in the app.
-- `db/seed.sql`: the curriculum (4 courses, 19 levels, 43 lesson steps, all in Indonesian) plus 2 demo accounts with progress. Re-runnable.
+- `alembic/versions/`: migrations. `0001` is the baseline, written idempotently so it also runs cleanly on a DB created by the old `schema.sql`. RLS is enabled with **no policies** on every table. The backend connects as `postgres` (bypasses RLS), and the public Supabase REST API can't read anything. Don't add policies, and never put the service-role key in the app. **Every new table needs `alter table ... enable row level security` in its migration** (autogenerate doesn't do this).
+
+- `alembic/versions/0002`: `users.role` (`LEARNER | ADMIN`), and `ON UPDATE CASCADE` on the two FKs into `levels(course_id, position)` so admin renumbering moves steps and completions with their level. It finds the FKs by target, not by name.
+- `db/seed.sql`: the curriculum (4 courses, 19 levels, 43 lesson steps, all in Indonesian) plus 2 demo accounts with progress. Re-runnable, but Part 1 overwrites admin edits to the curriculum (see Status).
 - `db/queries.sql`: tested SQL for computing course/level states, the current course and the streak.
 
-Schema changes go into `schema.sql` (keep it idempotent: `if not exists`, `on conflict`) and are pasted into Supabase.
+Schema changes: edit `db/models.py`, run `uv run alembic revision --autogenerate -m "..."`, review the generated file (add RLS for new tables), then `uv run alembic upgrade head`. To get SQL for the Supabase editor instead, use `uv run alembic upgrade head --sql`. Prefer the session pooler (port 5432) or the direct connection for migrations.
+
+Repositories use the ORM / Core expression API. The two big CTEs (course state, streak) stay as tested SQL from `db/queries.sql`, run with `text()`. Write bind params as `cast(:name as uuid)`, not `:name::uuid`, which `text()` misparses.
 
 ```mermaid
 erDiagram
@@ -120,6 +133,7 @@ erDiagram
         text email "unique on lower(email)"
         text password_hash "bcrypt"
         int daily_goal_minutes "default 10"
+        text role "LEARNER | ADMIN"
         timestamptz created_at
     }
     courses {
@@ -173,7 +187,7 @@ Design notes:
 - `state`, `progress`, `isCurrent`, streak and minutes are **never stored**. They are computed from `level_completions` and `study_log` on every request (see `db/queries.sql`). Courses are independent: each course's first unfinished level is `ACTIVE`.
 - **Images:** lessons don't store image files. The app draws its pictures in code (Compose `Canvas`, not SVG), so a step's JSON can carry an `illustration` key that the app maps to a drawing. Keys in use: `CROSSING_GREEN` (pedestrian light green, no car) and `CROSSING_RED_CAR` (light red, car coming). An unknown or missing key means the app shows no picture. If real images are needed later, upload them to Supabase Storage and add an optional `imageUrl` next to `illustration`. Don't change the schema for it, because `content` is jsonb.
 
-**Known bug, embedding dimension:** the column is `vector(768)`, but `embed_query` does not send `outputDimensionality`. `gemini-embedding-001` returns 3072 dimensions by default, so inserts and searches fail. Fix: send `"outputDimensionality": 768` in **both** `embed_query` and ingestion (one shared helper). Embeddings at reduced dimensions are not unit-normalized. That is fine for cosine (`<=>`) but not for inner product (`<#>`). Query and document embeddings must always use the same model and dimension as the column.
+**Embedding dimension (fixed):** the column is `vector(768)`. `gemini-embedding-001` returns 3072 dimensions by default, so `embedding_service.embed()` (shared by queries and ingestion) sends `"outputDimensionality": 768` and checks the length. Embeddings at reduced dimensions are not unit-normalized. That is fine for cosine (`<=>`) but not for inner product (`<#>`). Query and document embeddings must always use the same model and dimension as the column. `gemini-embedding-2` doesn't support `taskType`, so switching to it means changing the code and re-ingesting.
 
 ## App contract
 
@@ -185,7 +199,7 @@ Error body, always: `{"detail": "<pesan>", "field": "name"|"email"|"password"|nu
 
 - `POST /auth/register` `{name, email, password}` → 201 `{"token": "...", "user": {"id", "name", "email"}}`. Trim name and email. Store the email lowercased.
 - `POST /auth/login` `{email, password}` → 200, same body.
-- `GET /me` → `{"id", "name", "email", "dailyGoalMinutes"}`.
+- `GET /me` → `{"id", "name", "email", "dailyGoalMinutes", "role"}`. `role` is `LEARNER | ADMIN`. The admin website checks it; the app ignores it.
 - Validation copies the app's `viewmodel/AuthValidator.kt`. Use these exact messages:
 
   | field | rule | message |
@@ -264,6 +278,52 @@ Error body, always: `{"detail": "<pesan>", "field": "name"|"email"|"password"|nu
 - `streakCount`: the number of consecutive days, counting back, on which the goal was met. Start counting from today if today's goal is met, otherwise from yesterday, so the streak doesn't break before the day ends.
 - `currentCourseId` = the `isCurrent` course. `currentUnitNumber` = that course's `unit_number`.
 
+## Admin contract
+
+Used by the admin website at `/admin-ui` (`docs/admin-frontend-prompt.md` has the full request/response shapes; it was written for a Next.js app, and the static page implements the same pages). Code: `api/routes/admin.py` → `services/admin_service.py` (all content rules) → `repositories/admin_repository.py` (all SQL, renumbering).
+
+- Every `/admin/*` route requires a Bearer token whose user has `role = ADMIN`. Learner → 403 `"Halaman ini khusus admin"`. The role is read from the DB on each request, so demoting takes effect immediately. There is no seeded admin (a known password on the prod DB would let anyone edit content). Use `scripts/make_admin.py`.
+- CORS is off when `CORS_ORIGINS` is empty, which is fine for `/admin-ui` (same origin). Set it only if a separately hosted frontend is ever added.
+- **`/admin-ui`** (`api/routes/admin_ui.py` serves `static/admin.html`): hash-routed pages for courses, the level map and the level editor with a phone preview. It stores the token in `sessionStorage` (cleared when the tab closes) and builds the DOM only with `textContent`, under a strict CSP, so lesson text is never parsed as HTML. Keep it that way: no `innerHTML`, no external scripts or CDNs (the CSP blocks them; a test checks for `innerHTML`). Its client checks mirror `admin_service` for instant feedback; the backend stays the source of truth and its 422 `field` is mapped onto the matching `data-field` element.
+- Validation errors are 422 `{"detail": "<pesan>", "field": "<dotted path>"}`, e.g. `steps.2.content.options`. Pydantic type errors on `/admin/*` also return the dotted path (with the generic message). App routes keep the old field rules.
+
+| Method | Path | Body → Response |
+|---|---|---|
+| GET | `/admin/meta` | → level types, step kinds, mode labels, tones, illustration keys + descriptions, rules (for dropdowns/help) |
+| GET | `/admin/courses` | → `CourseSummary[]` by `number` (`levelCount`, `visibleToLearners`) |
+| POST | `/admin/courses` | `{title, unitNumber, unitLabel?}` → 201 `AdminCourse`. Gets the next id and number. `unitLabel` defaults to `KURSUS n, UNIT m` |
+| PUT | `/admin/courses/order` | `{courseIds: [...all ids]}` → `CourseSummary[]`. Renumbers `number` 1..n |
+| GET | `/admin/courses/{id}` | → `AdminCourse` (summary + `levels: [{position, type, title, stepCount}]`) |
+| PATCH | `/admin/courses/{id}` | `{title?, unitNumber?, unitLabel?}` → `AdminCourse` |
+| DELETE | `/admin/courses/{id}` | → 204. Cascades levels, steps and **all learners' completions** in it; renumbers the rest |
+| POST | `/admin/courses/{id}/levels` | `{type, title, position?, steps: [...]}` → 201 `AdminLevel`. Inserts at `position` (default: end) and shifts later levels |
+| PUT | `/admin/courses/{id}/levels/order` | `{positions: [...all current positions in new order]}` → `AdminCourse` |
+| GET | `/admin/courses/{id}/levels/{pos}` | → `AdminLevel` `{courseId, position, type, title, steps: [StepOut]}` |
+| PATCH | `/admin/courses/{id}/levels/{pos}` | `{title?, type?}` → `AdminLevel`. A type change must fit the existing steps |
+| PUT | `/admin/courses/{id}/levels/{pos}/steps` | `{steps: [StepIn], type?}` → `AdminLevel`. Replaces all steps (positions come from array order). Optional `type` changes the level type in the same transaction, so LESSON ↔ PRACTICE works (a separate PATCH can't: the old steps never fit the new type) |
+| DELETE | `/admin/courses/{id}/levels/{pos}` | → `AdminCourse`. Deletes the level and its completions; later levels shift up |
+
+`StepIn` = `{kind, title?, mascotMessage?, content}`. `modeLabel` is derived from `kind` (never sent). `content` is validated per kind against what the app renders, then normalized (trimmed, unknown keys dropped):
+
+- `READ`: `{paragraphs: [1–8 non-empty strings]}`
+- `EXAMPLES`: `{examples: [1–4 × {label, tone: GOOD|BAD, caption, illustration?}]}`. `illustration` must be a key in `admin_service.ILLUSTRATIONS`.
+- `QUIZ`: `{question, options: [exactly 4 × {text, correct: bool}] with exactly one correct, feedbackCorrect, feedbackWrong}`
+- Structure: `LESSON` = 1–2 `READ`/`EXAMPLES` then exactly one `QUIZ` last. `PRACTICE` = exactly 3 `QUIZ`.
+
+Invariants the admin code keeps (the app depends on them): level positions are 1..n with no gaps (position = `LevelNode.id`), course numbers are 1..n, and a level is never created without valid steps. A course with zero levels is invisible to learners (the course query inner-joins levels), which makes it a natural draft. Every level mutation locks the course row (`for update`). Course create/delete/reorder take an advisory lock. Renumbering bumps rows by +10000 first, because the unique keys aren't deferrable.
+
+Changing lesson text makes the chat corpus stale. Re-run `scripts/ingest_lessons.py` after content edits (a future improvement: trigger it from the admin).
+
+### Adding a step kind (e.g. a drag-and-drop game)
+
+Animations and games are built **in the app** (Compose), and the database only stores data that selects and configures them (the same idea as `illustration` keys). Steps, in order:
+1. Ship app support first, including skipping unknown kinds in older app versions.
+2. Add the kind to `STEP_KINDS`/`MODE_LABELS`, write a `_check_<kind>` validator in `admin_service.py`, and update the structure rules if needed.
+3. Add a migration widening `lesson_steps_kind_check`, and update `db/models.py`.
+4. Update this file, `docs/android-handover.md`, `docs/admin-frontend-prompt.md`, and the admin form (`template()`, `stepCard()`, `stepProblem()` and `drawPreview()` in `static/admin.html`).
+
+A new drawing or animation that the app already has is a one-line change: add its key to `ILLUSTRATIONS`.
+
 ### Not needed from the backend (yet)
 
 - Study reminders (`ReminderScreen` / `NotificationHelper`) are local Android notifications. They don't need push or FCM.
@@ -279,6 +339,6 @@ The course topics (rights and duties, school rules, family law, traffic) suggest
 
 - Prompts, error messages and all user-facing text are in Bahasa Indonesia. Code, identifiers and comments are in English. The audience is young learners, so answers should be simple and friendly, not legalese.
 - JSON uses camelCase field names that match the Kotlin models. Enums are uppercase strings.
-- Everything on the request path is async (asyncpg, httpx). No blocking I/O in route handlers.
+- Everything on the request path is async (SQLAlchemy `AsyncSession` on asyncpg, httpx). No blocking I/O in route handlers.
 - Tests use FastAPI `TestClient`. `pytest-asyncio` is installed but not configured in `pyproject.toml`. Set `asyncio_mode = "auto"` before writing async tests. Mock Gemini calls in tests. Never hit the real API or the production database from tests.
 - An API contract change (field name, enum value, error string) breaks the Android app. Update both repos together and keep the "App contract" section above and `db/` current.

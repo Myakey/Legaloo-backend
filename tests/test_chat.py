@@ -3,6 +3,7 @@
 from collections.abc import AsyncIterator
 from typing import Any
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 
@@ -86,7 +87,7 @@ def test_chat_keeps_partial_answer_on_midstream_error(
     client: TestClient, gemini: dict[str, Any]
 ) -> None:
     gemini["pieces"] = ["Ya, ", RuntimeError("boom")]
-    assert _ask(client) == "Ya, "
+    assert _ask(client) == "Ya, " + chat_service.CUT_OFF_NOTE
 
 
 async def test_embed_sends_768_dims(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -111,3 +112,92 @@ async def test_embed_sends_768_dims(monkeypatch: pytest.MonkeyPatch) -> None:
         assert len(await fn("helm")) == 768
         assert sent["json"]["outputDimensionality"] == 768
         assert sent["json"]["taskType"] == task
+
+
+# ------------------------------------------------------------- model fallback
+
+
+def _http_error(status: int) -> httpx.HTTPStatusError:
+    req = httpx.Request("POST", "https://example.invalid")
+    return httpx.HTTPStatusError(
+        "x", request=req, response=httpx.Response(status, request=req)
+    )
+
+
+async def _collect(it: AsyncIterator[str]) -> str:
+    return "".join([p async for p in it])
+
+
+@pytest.fixture
+def models(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
+    """Each model's behaviour: a list of pieces, where an exception is raised in place."""
+    state: dict[str, Any] = {"tried": [], "plan": {}}
+    monkeypatch.setenv("LLM_MODEL", "a")
+    monkeypatch.setenv("LLM_FALLBACK_MODELS", "b, c")
+
+    async def fake(model: str, prompt: str) -> AsyncIterator[str]:
+        state["tried"].append(model)
+        for p in state["plan"].get(model, ["ok"]):
+            if isinstance(p, Exception):
+                raise p
+            yield p
+
+    monkeypatch.setattr(llm_service, "_stream_model", fake)
+    return state
+
+
+async def test_fallback_on_overload(models: dict[str, Any]) -> None:
+    models["plan"] = {"a": [_http_error(503)], "b": [_http_error(404)], "c": ["Ya."]}
+    assert await _collect(llm_service.stream_completion("p")) == "Ya."
+    assert models["tried"] == ["a", "b", "c"]
+
+
+async def test_no_fallback_after_text_started(models: dict[str, Any]) -> None:
+    models["plan"] = {"a": ["Ya, ", httpx.ReadTimeout("slow")]}
+    with pytest.raises(httpx.ReadTimeout):
+        await _collect(llm_service.stream_completion("p"))
+    assert models["tried"] == ["a"]
+
+
+async def test_last_model_error_propagates(models: dict[str, Any]) -> None:
+    models["plan"] = {m: [_http_error(503)] for m in "abc"}
+    with pytest.raises(httpx.HTTPStatusError):
+        await _collect(llm_service.stream_completion("p"))
+
+
+def test_model_list_dedupes(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("LLM_MODEL", "x")
+    monkeypatch.setenv("LLM_FALLBACK_MODELS", "y,x,,y")
+    from legaloo.core.config import Settings
+
+    assert Settings().llm_models == ["x", "y"]
+
+
+# ------------------------------------------------------------ relevance cutoff
+
+
+async def test_search_drops_low_scores(monkeypatch: pytest.MonkeyPatch) -> None:
+    from contextlib import asynccontextmanager
+    from types import SimpleNamespace
+
+    rows = [
+        SimpleNamespace(id=1, content="helm", source="Helm", score=0.74),
+        SimpleNamespace(id=2, content="hak", source="Hak", score=0.58),
+    ]
+
+    class FakeSession:
+        async def execute(self, stmt: Any) -> Any:
+            return SimpleNamespace(all=lambda: rows)
+
+    @asynccontextmanager
+    async def use(_: Any):  # type: ignore[no-untyped-def]
+        yield FakeSession()
+
+    from legaloo.db import session as db
+
+    monkeypatch.setattr(db, "use", use)
+    chunks = await document_repository.search_similar([0.0] * 768)
+    assert [c.source for c in chunks] == ["Helm"]  # default MIN_SCORE 0.65
+    assert (
+        len(await document_repository.search_similar([0.0] * 768, min_score=0.5)) == 2
+    )

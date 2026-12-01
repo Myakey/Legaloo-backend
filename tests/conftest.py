@@ -1,7 +1,7 @@
 """Test fixtures. No test may reach a real database or the Gemini API.
 
 - Settings come from env vars set here (they override .env), with a bogus DATABASE_URL.
-- `asyncpg.create_pool` is replaced so any accidental DB access fails loudly.
+- The SQLAlchemy engine factory is replaced so any accidental DB access fails loudly.
 - `fake_db` swaps the repository functions for an in-memory store. It mirrors the
   state rules from db/queries.sql closely enough to test the services and routes;
   the SQL itself is verified by the smoke test against Supabase.
@@ -46,11 +46,12 @@ BUDI_HASH = "$2b$04$gsXnlLSlxtS2cLB0ELcB0e4BSpqSADKdRLUsrF52ejVZTRnENAooa"
 def _isolate(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     get_settings.cache_clear()
 
-    async def _no_db(*_: Any, **__: Any) -> None:
+    def _no_db(*_: Any, **__: Any) -> None:
         raise RuntimeError("tests must not touch the database")
 
-    monkeypatch.setattr("asyncpg.create_pool", _no_db)
-    monkeypatch.setattr(session, "_pool", None)
+    monkeypatch.setattr(session, "create_async_engine", _no_db)
+    monkeypatch.setattr(session, "_engine", None)
+    monkeypatch.setattr(session, "_sessionmaker", None)
     yield
     get_settings.cache_clear()
 
@@ -139,11 +140,11 @@ class FakeDB:
             )  # fmt: skip
         return out
 
-    async def list_for_user(self, uid: str, conn: Any = None) -> list[CourseState]:
+    async def list_for_user(self, uid: str, session: Any = None) -> list[CourseState]:
         return self._courses(uid)
 
     async def get_for_user(
-        self, uid: str, course_id: int, conn: Any = None
+        self, uid: str, course_id: int, session: Any = None
     ) -> CourseState | None:
         return next((c for c in self._courses(uid) if c.id == course_id), None)
 
@@ -173,7 +174,13 @@ class FakeDB:
         return StudyStats(streak=streak, week=week)
 
     async def record_completion(
-        self, conn: Any, uid: str, course_id: int, pos: int, correct: bool, minutes: int
+        self,
+        session: Any,
+        uid: str,
+        course_id: int,
+        pos: int,
+        correct: bool,
+        minutes: int,
     ) -> None:
         self.recorded.append((course_id, pos, correct, minutes))
         self.complete(uid, course_id, pos)

@@ -3,7 +3,7 @@ from typing import Annotated
 from fastapi import Depends
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
-from ..core.errors import MSG_UNAUTHORIZED, AppError
+from ..core.errors import MSG_ADMIN_ONLY, MSG_UNAUTHORIZED, AppError
 from ..core.security import decode_access_token
 from ..repositories import user_repository
 from ..repositories.user_repository import UserRow
@@ -25,3 +25,14 @@ async def get_current_user(
 
 
 CurrentUser = Annotated[UserRow, Depends(get_current_user)]
+
+
+async def get_admin_user(user: CurrentUser) -> UserRow:
+    # The role is read from the database on every request (get_current_user), not
+    # from the token, so demoting an admin takes effect immediately.
+    if not user.is_admin:
+        raise AppError(403, MSG_ADMIN_ONLY)
+    return user
+
+
+AdminUser = Annotated[UserRow, Depends(get_admin_user)]

@@ -28,3 +28,5 @@ class AuthResponse(CamelModel):
 
 class MeResponse(UserOut):
     daily_goal_minutes: int
+    # LEARNER | ADMIN. The Next.js admin checks this after login; the app can ignore it.
+    role: str

@@ -5,7 +5,7 @@
     "api/index.py": {
       "memory": 1024,
       "maxDuration": 60,
-      "excludeFiles": "{corpus,notebooks,tests,scripts,.venv,.git}/**"
+      "excludeFiles": "{corpus,notebooks,tests,scripts,alembic,.venv,.git}/**"
     }
   }
 }

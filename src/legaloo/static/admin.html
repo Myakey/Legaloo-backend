@@ -1,0 +1,802 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Legaloo Admin</title>
+<style>
+  :root {
+    --green: #2e9e5b; --green-dark: #217a45; --green-soft: #e7f6ec;
+    --red: #d64545; --red-soft: #fdecec; --amber: #b7791f; --amber-soft: #fdf6e3;
+    --ink: #1f2933; --muted: #616e7c; --line: #dde3e8; --bg: #f5f8f6; --card: #fff;
+    --radius: 14px;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--ink); background: var(--bg); }
+  h1, h2, h3 { line-height: 1.25; margin: 0 0 .5em; }
+  h1 { font-size: 1.6rem; } h2 { font-size: 1.25rem; } h3 { font-size: 1.05rem; }
+  a { color: var(--green-dark); }
+  button, input, select, textarea { font: inherit; color: inherit; }
+  :focus-visible { outline: 3px solid #7cc79a; outline-offset: 2px; }
+
+  header.top { display: flex; align-items: center; gap: 1rem; padding: .75rem 1.5rem; background: var(--card); border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 5; }
+  header.top .brand { font-weight: 800; color: var(--green-dark); font-size: 1.15rem; text-decoration: none; }
+  header.top .spacer { flex: 1; }
+  header.top .who { color: var(--muted); font-size: .95rem; }
+  main { max-width: 1280px; margin: 0 auto; padding: 1.5rem; }
+  .crumbs { color: var(--muted); font-size: .95rem; margin-bottom: 1rem; }
+  .crumbs a { text-decoration: none; }
+
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 1.25rem; margin-bottom: 1rem; }
+  .row { display: flex; gap: .75rem; align-items: center; flex-wrap: wrap; }
+  .grow { flex: 1; }
+  .muted { color: var(--muted); }
+  .small { font-size: .9rem; }
+
+  .btn { border: 1px solid var(--line); background: var(--card); border-radius: 10px; padding: .5rem .9rem; cursor: pointer; font-weight: 600; }
+  .btn:hover { background: #f0f3f1; }
+  .btn.primary { background: var(--green); border-color: var(--green); color: #fff; }
+  .btn.primary:hover { background: var(--green-dark); }
+  .btn.danger { color: var(--red); border-color: #f0c4c4; }
+  .btn.danger:hover { background: var(--red-soft); }
+  .btn.icon { padding: .35rem .6rem; min-width: 2.2rem; }
+  .btn:disabled { opacity: .45; cursor: not-allowed; }
+
+  label.f { display: block; font-weight: 600; font-size: .95rem; margin-bottom: .75rem; }
+  label.f > span.hint { font-weight: 400; color: var(--muted); }
+  input[type=text], input[type=email], input[type=password], input[type=number], select, textarea {
+    display: block; width: 100%; margin-top: .3rem; padding: .55rem .7rem; border: 1px solid #c5ced6; border-radius: 10px; background: #fff;
+  }
+  textarea { resize: vertical; min-height: 4.5rem; }
+  .has-error, .has-error input, .has-error textarea { border-color: var(--red) !important; box-shadow: 0 0 0 3px var(--red-soft); border-radius: 10px; }
+  .field-error { color: var(--red); font-size: .9rem; font-weight: 600; margin: .3rem 0; }
+
+  .badge { display: inline-block; font-size: .8rem; font-weight: 700; padding: .1rem .55rem; border-radius: 999px; background: #eef1f4; color: var(--muted); }
+  .badge.draft { background: var(--amber-soft); color: var(--amber); }
+  .badge.live { background: var(--green-soft); color: var(--green-dark); }
+
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; padding: .65rem .5rem; border-bottom: 1px solid var(--line); vertical-align: middle; }
+  th { font-size: .85rem; color: var(--muted); text-transform: uppercase; letter-spacing: .03em; }
+  td.num { font-weight: 800; color: var(--green-dark); width: 3rem; }
+
+  .banner { border-radius: 12px; padding: .7rem 1rem; margin-bottom: 1rem; font-size: .95rem; display: flex; gap: .75rem; align-items: center; }
+  .banner.info { background: var(--green-soft); color: var(--green-dark); }
+  .banner.warn { background: var(--amber-soft); color: #7a5312; }
+  .banner .grow { flex: 1; }
+
+  /* Level path */
+  .path { position: relative; padding-left: .5rem; }
+  .node { display: flex; align-items: center; gap: 1rem; padding: .6rem .75rem; border-radius: 12px; }
+  .node:hover { background: #f3f7f4; }
+  .bubble { width: 3.2rem; height: 3.2rem; flex: none; border-radius: 50%; display: grid; place-items: center; font-weight: 800; font-size: 1.1rem; color: #fff; background: var(--green); box-shadow: 0 4px 0 var(--green-dark); }
+  .bubble.practice { background: #e9a23b; box-shadow: 0 4px 0 #b97a1c; border-radius: 30%; }
+  .insert { margin: .1rem 0 .1rem 1.1rem; border-left: 3px dashed var(--line); padding: .2rem 0 .2rem 1.6rem; }
+  .insert button { border: none; background: none; color: var(--muted); cursor: pointer; font-size: .9rem; padding: .2rem .4rem; border-radius: 8px; }
+  .insert button:hover { color: var(--green-dark); background: var(--green-soft); }
+
+  /* Editor */
+  .editor { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 1.25rem; align-items: start; }
+  @media (max-width: 1000px) { .editor { grid-template-columns: 1fr; } }
+  .step { border: 1px solid var(--line); border-radius: var(--radius); padding: 1rem; margin-bottom: 1rem; background: #fff; }
+  .step.active { border-color: var(--green); box-shadow: 0 0 0 3px var(--green-soft); }
+  .step-head { display: flex; align-items: center; gap: .5rem; margin-bottom: .75rem; }
+  .step-head .kind { font-weight: 800; color: var(--green-dark); }
+  .sub { border: 1px dashed var(--line); border-radius: 12px; padding: .75rem; margin-bottom: .6rem; }
+  .opt { display: flex; align-items: center; gap: .6rem; margin-bottom: .45rem; }
+  .opt input[type=text] { margin-top: 0; }
+  .opt input[type=radio] { width: 1.2rem; height: 1.2rem; accent-color: var(--green); flex: none; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; }
+  .checks { list-style: none; padding: 0; margin: .5rem 0 0; }
+  .checks li { margin: .15rem 0; }
+  .checks li.ok { color: var(--green-dark); } .checks li.bad { color: var(--red); }
+  .savebar { position: sticky; bottom: 0; background: rgba(245,248,246,.95); padding: .75rem 0; display: flex; gap: .75rem; align-items: center; border-top: 1px solid var(--line); }
+
+  /* Phone preview */
+  .phone-wrap { position: sticky; top: 4.5rem; }
+  .phone { width: 340px; margin: 0 auto; border: 10px solid #1f2933; border-radius: 36px; background: #fff; min-height: 600px; display: flex; flex-direction: column; overflow: hidden; }
+  .phone-top { display: flex; align-items: center; justify-content: space-between; padding: .9rem 1rem .4rem; }
+  .chip { font-size: .75rem; font-weight: 800; letter-spacing: .05em; padding: .2rem .6rem; border-radius: 999px; background: var(--green-soft); color: var(--green-dark); }
+  .chip.quiz { background: #e8efff; color: #2f5bd3; }
+  .phone-body { padding: .4rem 1rem 1rem; flex: 1; overflow-y: auto; }
+  .phone-body p { margin: 0 0 .7rem; font-size: .95rem; }
+  .ex { border: 2px solid var(--green); border-radius: 14px; padding: .6rem; margin-bottom: .7rem; }
+  .ex.bad { border-color: var(--red); }
+  .ex .lbl { font-size: .75rem; font-weight: 800; color: var(--green-dark); }
+  .ex.bad .lbl { color: var(--red); }
+  .illu { background: #f1f4f2; border-radius: 10px; height: 90px; display: grid; place-items: center; text-align: center; font-size: .8rem; color: var(--muted); margin: .35rem 0; padding: .3rem; }
+  .qopt { display: block; width: 100%; text-align: left; border: 2px solid var(--line); border-radius: 12px; padding: .6rem .75rem; margin-bottom: .5rem; background: #fff; cursor: pointer; font-size: .92rem; }
+  .qopt.right { border-color: var(--green); background: var(--green-soft); }
+  .qopt.wrong { border-color: var(--red); background: var(--red-soft); }
+  .feedback { border-radius: 12px; padding: .6rem .75rem; font-size: .9rem; font-weight: 600; }
+  .feedback.right { background: var(--green-soft); color: var(--green-dark); }
+  .feedback.wrong { background: var(--red-soft); color: var(--red); }
+  .mascot { display: flex; align-items: flex-end; gap: .5rem; padding: .6rem 1rem 1rem; }
+  .mascot .face { width: 2.6rem; height: 2.6rem; border-radius: 50%; background: var(--green); color: #fff; display: grid; place-items: center; font-size: 1.3rem; flex: none; }
+  .mascot .say { background: #f1f4f2; border-radius: 14px 14px 14px 4px; padding: .45rem .7rem; font-size: .88rem; }
+  .phone-nav { display: flex; justify-content: center; gap: .75rem; align-items: center; margin-top: .75rem; }
+  .empty { color: #9aa5b1; font-style: italic; }
+
+  #toast { position: fixed; left: 50%; bottom: 1.5rem; transform: translateX(-50%); background: #1f2933; color: #fff; padding: .7rem 1.1rem; border-radius: 12px; font-weight: 600; z-index: 50; max-width: 90vw; display: none; }
+  #toast.err { background: var(--red); }
+  .login { max-width: 400px; margin: 10vh auto; }
+  .spin { color: var(--muted); padding: 2rem; text-align: center; }
+</style>
+</head>
+<body>
+<div id="app"><div class="spin">Memuat…</div></div>
+<div id="toast" role="status" aria-live="polite"></div>
+<script>
+"use strict";
+
+// ---------------------------------------------------------------- helpers
+// Everything is built with createElement/textContent: database text is never parsed as HTML.
+function h(tag, attrs, ...kids) {
+  const el = document.createElement(tag);
+  let value;
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v == null || v === false) continue;
+    if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
+    else if (k === "class") el.className = v;
+    else if (k === "value") value = v;
+    else if (k === "checked") el.checked = !!v;
+    else el.setAttribute(k, v === true ? "" : v);
+  }
+  for (const kid of kids.flat(Infinity)) {
+    if (kid == null || kid === false) continue;
+    el.append(kid instanceof Node ? kid : document.createTextNode(String(kid)));
+  }
+  if (value !== undefined) el.value = value; // after <option>s exist
+  return el;
+}
+const app = document.getElementById("app");
+const clone = (x) => JSON.parse(JSON.stringify(x));
+
+let toastTimer;
+function toast(msg, isErr) {
+  const t = document.getElementById("toast");
+  t.textContent = msg;
+  t.className = isErr ? "err" : "";
+  t.style.display = "block";
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => (t.style.display = "none"), isErr ? 6000 : 3000);
+}
+
+// ---------------------------------------------------------------- api
+const TOKEN_KEY = "legaloo_admin_token";
+let token = sessionStorage.getItem(TOKEN_KEY);
+let me = null;
+let meta = null;
+
+async function api(method, path, body) {
+  const headers = {};
+  if (token) headers.authorization = "Bearer " + token;
+  if (body !== undefined) headers["content-type"] = "application/json";
+  let res;
+  try {
+    res = await fetch(path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+  } catch (e) {
+    const err = new Error("Tidak bisa terhubung ke server.");
+    err.status = 0;
+    throw err;
+  }
+  if (res.status === 204) return null;
+  let data = null;
+  try { data = await res.json(); } catch (e) { /* non-JSON error page */ }
+  if (!res.ok) {
+    const err = new Error((data && data.detail) || "Terjadi kesalahan (" + res.status + ")");
+    err.status = res.status;
+    err.field = data && data.field;
+    if ((res.status === 401 || res.status === 403) && !path.startsWith("/auth/")) {
+      logout(err.message);
+    }
+    throw err;
+  }
+  return data;
+}
+
+function logout(msg) {
+  token = null;
+  me = null;
+  sessionStorage.removeItem(TOKEN_KEY);
+  dirty = false;
+  renderLogin(msg);
+}
+
+// ---------------------------------------------------------------- notices
+// "Nomor level berubah" after renumbering, and the persistent ingest reminder.
+let notice = null;
+function flashNotice(msg) { notice = msg; }
+function noticeBanners() {
+  const out = [];
+  if (notice) {
+    out.push(h("div", { class: "banner info" }, h("span", { class: "grow" }, notice)));
+    notice = null;
+  }
+  if (sessionStorage.getItem("legaloo_ingest_hint")) {
+    out.push(h("div", { class: "banner warn" },
+      h("span", { class: "grow" }, "Setelah mengubah teks materi, minta tim backend menjalankan ulang ingest agar chatbot memakai teks terbaru."),
+      h("button", { class: "btn icon", "aria-label": "Tutup pengingat", onclick: (e) => { sessionStorage.removeItem("legaloo_ingest_hint"); e.target.closest(".banner").remove(); } }, "✕")));
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------- routing
+let dirty = false;
+let currentHash = location.hash;
+
+window.addEventListener("beforeunload", (e) => { if (dirty) { e.preventDefault(); e.returnValue = ""; } });
+window.addEventListener("hashchange", () => {
+  if (dirty && !confirm("Ada perubahan yang belum disimpan. Tinggalkan halaman ini?")) {
+    history.replaceState(null, "", currentHash);
+    return;
+  }
+  dirty = false;
+  route();
+});
+
+function go(hash) { location.hash = hash; }
+
+function route() {
+  currentHash = location.hash;
+  if (!token || !me) return renderLogin();
+  const path = (location.hash.replace(/^#/, "") || "/").split("?")[0];
+  const query = new URLSearchParams(location.hash.split("?")[1] || "");
+  let m;
+  if ((m = path.match(/^\/courses\/(\d+)\/levels\/new$/))) return renderEditor(+m[1], null, +query.get("position") || null);
+  if ((m = path.match(/^\/courses\/(\d+)\/levels\/(\d+)$/))) return renderEditor(+m[1], +m[2]);
+  if ((m = path.match(/^\/courses\/(\d+)$/))) return renderCourse(+m[1]);
+  return renderCourses();
+}
+
+function shell(crumbs, ...content) {
+  app.replaceChildren(
+    h("header", { class: "top" },
+      h("a", { class: "brand", href: "#/" }, "⚖️ Legaloo Admin"),
+      h("span", { class: "spacer" }),
+      h("span", { class: "who" }, me.name),
+      h("button", { class: "btn", onclick: () => { if (!dirty || confirm("Perubahan belum disimpan. Tetap keluar?")) logout(); } }, "Keluar")),
+    h("main", {},
+      h("nav", { class: "crumbs", "aria-label": "Navigasi" }, crumbs.map((c, i) => [i ? " / " : "", c.href ? h("a", { href: c.href }, c.text) : h("span", {}, c.text)])),
+      noticeBanners(),
+      content));
+}
+
+function loading() { app.replaceChildren(h("div", { class: "spin" }, "Memuat…")); }
+
+function showLoadError(e) {
+  if (e.status === 401 || e.status === 403) return; // already back at login
+  shell([{ text: "Kursus", href: "#/" }],
+    h("div", { class: "card" }, h("h2", {}, "Gagal memuat"), h("p", {}, e.message),
+      h("button", { class: "btn", onclick: route }, "Coba lagi")));
+}
+
+// ---------------------------------------------------------------- login
+function renderLogin(msg) {
+  const err = h("div", { class: "field-error", role: "alert" }, msg || "");
+  const email = h("input", { type: "email", id: "email", autocomplete: "username", required: true });
+  const pw = h("input", { type: "password", id: "pw", autocomplete: "current-password", required: true });
+  const btn = h("button", { class: "btn primary", type: "submit" }, "Masuk");
+  const form = h("form", { onsubmit: async (e) => {
+    e.preventDefault();
+    err.textContent = "";
+    btn.disabled = true;
+    try {
+      const res = await api("POST", "/auth/login", { email: email.value, password: pw.value });
+      token = res.token;
+      const who = await api("GET", "/me");
+      if (who.role !== "ADMIN") { token = null; err.textContent = "Akun ini bukan admin"; return; }
+      sessionStorage.setItem(TOKEN_KEY, token);
+      me = who;
+      meta = await api("GET", "/admin/meta");
+      route();
+    } catch (e2) {
+      token = null;
+      err.textContent = e2.message;
+    } finally { btn.disabled = false; }
+  } },
+    h("label", { class: "f", for: "email" }, "Email", email),
+    h("label", { class: "f", for: "pw" }, "Kata sandi", pw),
+    err, btn);
+  app.replaceChildren(h("div", { class: "card login" },
+    h("h1", {}, "⚖️ Legaloo Admin"),
+    h("p", { class: "muted" }, "Masuk dengan akun admin untuk mengelola materi."),
+    form));
+  email.focus();
+}
+
+// ---------------------------------------------------------------- course list
+async function renderCourses() {
+  loading();
+  let courses;
+  try { courses = await api("GET", "/admin/courses"); } catch (e) { return showLoadError(e); }
+
+  async function move(i, d) {
+    const ids = courses.map((c) => c.id);
+    [ids[i], ids[i + d]] = [ids[i + d], ids[i]];
+    try {
+      await api("PUT", "/admin/courses/order", { courseIds: ids });
+      flashNotice("Urutan kursus disimpan. Nomor kursus di aplikasi ikut berubah.");
+    } catch (e) { toast(e.message, true); }
+    renderCourses();
+  }
+
+  const rows = courses.map((c, i) => h("tr", {},
+    h("td", { class: "num" }, c.number),
+    h("td", {}, h("a", { href: "#/courses/" + c.id }, h("strong", {}, c.title))),
+    h("td", { class: "muted" }, c.unitLabel),
+    h("td", {}, c.levelCount + " level"),
+    h("td", {}, c.visibleToLearners ? h("span", { class: "badge live" }, "Tampil") : h("span", { class: "badge draft" }, "Draf (belum tampil)")),
+    h("td", { style: "white-space:nowrap;text-align:right" },
+      h("button", { class: "btn icon", title: "Naikkan", "aria-label": "Naikkan " + c.title, disabled: i === 0, onclick: () => move(i, -1) }, "↑"), " ",
+      h("button", { class: "btn icon", title: "Turunkan", "aria-label": "Turunkan " + c.title, disabled: i === courses.length - 1, onclick: () => move(i, 1) }, "↓"), " ",
+      h("a", { class: "btn", href: "#/courses/" + c.id, style: "text-decoration:none" }, "Buka"))));
+
+  // New course form
+  const title = h("input", { type: "text", maxlength: 120 });
+  const unit = h("input", { type: "number", min: 1, max: 99, value: "1" });
+  const label = h("input", { type: "text", placeholder: "Otomatis: KURSUS n, UNIT m", maxlength: 60 });
+  const form = h("form", { "data-form": "new-course", onsubmit: async (e) => {
+    e.preventDefault();
+    clearErrors(form);
+    try {
+      const c = await api("POST", "/admin/courses", { title: title.value, unitNumber: +unit.value, unitLabel: label.value.trim() || null });
+      flashNotice("Kursus dibuat. Kursus ini masih draf sampai punya level pertama.");
+      go("#/courses/" + c.id);
+    } catch (e2) { showError(e2, form); }
+  } },
+    h("div", { class: "row", style: "align-items:flex-end" },
+      h("label", { class: "f grow", "data-field": "title" }, "Judul kursus", title),
+      h("label", { class: "f", style: "width:9rem", "data-field": "unitNumber" }, "Nomor unit", unit),
+      h("label", { class: "f grow", "data-field": "unitLabel" }, "Label unit ", h("span", { class: "hint" }, "(opsional)"), label)),
+    h("button", { class: "btn primary", type: "submit" }, "Buat kursus"));
+
+  shell([{ text: "Kursus" }],
+    h("div", { class: "row", style: "margin-bottom:1rem" }, h("h1", { class: "grow", style: "margin:0" }, "Kursus")),
+    h("div", { class: "card" },
+      courses.length ? h("table", {},
+        h("thead", {}, h("tr", {}, h("th", {}, "No"), h("th", {}, "Judul"), h("th", {}, "Unit"), h("th", {}, "Level"), h("th", {}, "Status"), h("th", {}))),
+        h("tbody", {}, rows)) : h("p", { class: "muted" }, "Belum ada kursus.")),
+    h("details", { class: "card" }, h("summary", { style: "cursor:pointer;font-weight:700" }, "+ Kursus baru"), h("div", { style: "margin-top:1rem" }, form)));
+}
+
+// ---------------------------------------------------------------- course page
+async function renderCourse(id) {
+  loading();
+  let c;
+  try { c = await api("GET", "/admin/courses/" + id); } catch (e) { return showLoadError(e); }
+
+  const title = h("input", { type: "text", value: c.title, maxlength: 120 });
+  const unit = h("input", { type: "number", min: 1, max: 99, value: String(c.unitNumber) });
+  const label = h("input", { type: "text", value: c.unitLabel, maxlength: 60 });
+  const form = h("form", { onsubmit: async (e) => {
+    e.preventDefault();
+    clearErrors(form);
+    try {
+      await api("PATCH", "/admin/courses/" + id, { title: title.value, unitNumber: +unit.value, unitLabel: label.value });
+      toast("Kursus disimpan");
+      renderCourse(id);
+    } catch (e2) { showError(e2, form); }
+  } },
+    h("div", { class: "row", style: "align-items:flex-end" },
+      h("label", { class: "f grow", "data-field": "title" }, "Judul kursus", title),
+      h("label", { class: "f", style: "width:9rem", "data-field": "unitNumber" }, "Nomor unit", unit),
+      h("label", { class: "f grow", "data-field": "unitLabel" }, "Label unit", label)),
+    h("button", { class: "btn primary", type: "submit" }, "Simpan kursus"));
+
+  async function moveLevel(i, d) {
+    const order = c.levels.map((l) => l.position);
+    [order[i], order[i + d]] = [order[i + d], order[i]];
+    try {
+      await api("PUT", "/admin/courses/" + id + "/levels/order", { positions: order });
+      flashNotice("Urutan disimpan. Nomor level di aplikasi ikut berubah.");
+    } catch (e) { toast(e.message, true); }
+    renderCourse(id);
+  }
+  async function deleteLevel(l) {
+    if (!confirm("Hapus level " + l.position + " \"" + l.title + "\"?\n\n" + meta.rules.delete)) return;
+    try {
+      await api("DELETE", "/admin/courses/" + id + "/levels/" + l.position);
+      flashNotice("Level dihapus. Nomor level di aplikasi ikut berubah.");
+    } catch (e) { toast(e.message, true); }
+    renderCourse(id);
+  }
+  async function deleteCourse() {
+    const typed = prompt("Menghapus kursus \"" + c.title + "\".\n" + meta.rules.delete + "\n\nKetik judul kursus untuk konfirmasi:");
+    if (typed == null) return;
+    if (typed.trim() !== c.title) { toast("Judul tidak cocok, kursus tidak dihapus.", true); return; }
+    try {
+      await api("DELETE", "/admin/courses/" + id);
+      flashNotice("Kursus \"" + c.title + "\" dihapus. Nomor kursus lain ikut berubah.");
+      go("#/");
+    } catch (e) { toast(e.message, true); }
+  }
+
+  const insertLink = (pos) => h("div", { class: "insert" },
+    h("button", { onclick: () => go("#/courses/" + id + "/levels/new?position=" + pos) }, "+ sisipkan level di sini"));
+
+  const path = h("div", { class: "path" },
+    c.levels.length ? null : h("p", { class: "muted" }, "Belum ada level. " + meta.rules.visibility),
+    c.levels.map((l, i) => [
+      insertLink(l.position),
+      h("div", { class: "node" },
+        h("div", { class: "bubble" + (l.type === "PRACTICE" ? " practice" : ""), title: l.type }, l.type === "PRACTICE" ? "★" : l.position),
+        h("div", { class: "grow" },
+          h("a", { href: "#/courses/" + id + "/levels/" + l.position }, h("strong", {}, l.position + ". " + l.title)),
+          h("div", { class: "muted small" }, (l.type === "PRACTICE" ? "Latihan" : "Pelajaran") + " · " + l.stepCount + " langkah")),
+        h("button", { class: "btn icon", "aria-label": "Naikkan level " + l.position, disabled: i === 0, onclick: () => moveLevel(i, -1) }, "↑"),
+        h("button", { class: "btn icon", "aria-label": "Turunkan level " + l.position, disabled: i === c.levels.length - 1, onclick: () => moveLevel(i, 1) }, "↓"),
+        h("a", { class: "btn", href: "#/courses/" + id + "/levels/" + l.position, style: "text-decoration:none" }, "Edit"),
+        h("button", { class: "btn danger", onclick: () => deleteLevel(l) }, "Hapus")),
+    ]),
+    h("div", { style: "margin-top:.75rem" },
+      h("button", { class: "btn primary", onclick: () => go("#/courses/" + id + "/levels/new") }, "+ Tambah level di akhir")));
+
+  shell([{ text: "Kursus", href: "#/" }, { text: c.title }],
+    h("div", { class: "row", style: "margin-bottom:1rem" },
+      h("h1", { class: "grow", style: "margin:0" }, "Kursus " + c.number + ": " + c.title),
+      c.visibleToLearners ? h("span", { class: "badge live" }, "Tampil di aplikasi") : h("span", { class: "badge draft" }, "Draf (belum tampil)")),
+    h("div", { class: "card" }, form),
+    h("div", { class: "card" }, h("h2", {}, "Peta level"), h("p", { class: "muted small" }, meta.rules.position), path),
+    h("div", { class: "card" }, h("h2", {}, "Zona berbahaya"),
+      h("p", { class: "muted small" }, meta.rules.delete),
+      h("button", { class: "btn danger", onclick: deleteCourse }, "Hapus kursus ini")));
+}
+
+// ---------------------------------------------------------------- level editor
+const MASCOT_DEFAULT = { READ: "Ayo kita lanjut!", EXAMPLES: "Perhatikan contohnya ya!", QUIZ: "Pilih jawabanmu!" };
+function template(kind) {
+  if (kind === "READ") return { kind, title: "", mascotMessage: MASCOT_DEFAULT.READ, content: { paragraphs: [""] } };
+  if (kind === "EXAMPLES") return { kind, title: "", mascotMessage: MASCOT_DEFAULT.EXAMPLES, content: { examples: [
+    { label: "CONTOH BAIK", tone: "GOOD", caption: "", illustration: null },
+    { label: "CONTOH BURUK", tone: "BAD", caption: "", illustration: null }] } };
+  return { kind: "QUIZ", title: "", mascotMessage: MASCOT_DEFAULT.QUIZ, content: {
+    question: "", options: [0, 1, 2, 3].map((i) => ({ text: "", correct: i === 0 })),
+    feedbackCorrect: "Benar! ", feedbackWrong: "Kurang tepat. " } };
+}
+
+let ed = null; // editor state
+
+async function renderEditor(courseId, position, insertAt) {
+  loading();
+  let course, level = null;
+  try {
+    course = await api("GET", "/admin/courses/" + courseId);
+    if (position != null) level = await api("GET", "/admin/courses/" + courseId + "/levels/" + position);
+  } catch (e) { return showLoadError(e); }
+
+  const draft = level
+    ? { type: level.type, title: level.title, steps: level.steps.map((s) => ({ kind: s.kind, title: s.title || "", mascotMessage: s.mascotMessage || "", content: clone(s.content) })) }
+    : { type: "LESSON", title: "", steps: [template("READ"), template("QUIZ")] };
+  ed = { courseId, course, position, insertAt, draft, original: JSON.stringify(draft), previewIdx: 0, answer: null };
+  dirty = false;
+  drawEditor();
+}
+
+function changed() {
+  dirty = JSON.stringify(ed.draft) !== ed.original;
+  updateChecks();
+  drawPreview();
+}
+
+function drawEditor() {
+  const d = ed.draft;
+  const creating = ed.position == null;
+  const crumbs = [{ text: "Kursus", href: "#/" }, { text: ed.course.title, href: "#/courses/" + ed.courseId },
+    { text: creating ? "Level baru" : "Level " + ed.position }];
+
+  const typeSel = h("select", { id: "lv-type", value: d.type, onchange: (e) => switchType(e.target.value) },
+    meta.levelTypes.map((t) => h("option", { value: t }, t === "LESSON" ? "LESSON (pelajaran)" : "PRACTICE (latihan)")));
+  const titleIn = h("input", { type: "text", id: "lv-title", value: d.title, maxlength: 120, oninput: (e) => { d.title = e.target.value; changed(); } });
+
+  const maxPos = ed.course.levelCount + 1;
+  const where = creating ? h("p", { class: "muted small" },
+    "Akan disisipkan di posisi " + (ed.insertAt || maxPos) + (ed.insertAt && ed.insertAt < maxPos ? " (level setelahnya bergeser)." : " (di akhir).")) : null;
+
+  const stepsBox = h("div", { "data-field": "steps" }, d.steps.map((s, i) => stepCard(s, i)));
+  const addRow = h("div", { class: "row" }, h("span", { class: "muted" }, "Tambah langkah:"),
+    meta.stepKinds.map((k) => h("button", { class: "btn", onclick: () => { d.steps.push(template(k)); ed.previewIdx = d.steps.length - 1; drawEditor(); changed(); } }, "+ " + k)));
+
+  const saveBtn = h("button", { class: "btn primary", id: "save-btn", onclick: save }, creating ? "Buat level" : "Simpan perubahan");
+
+  shell(crumbs,
+    h("h1", {}, creating ? "Level baru di " + ed.course.title : "Edit level " + ed.position),
+    h("div", { class: "editor" },
+      h("section", { "aria-label": "Editor", id: "editor-form" },
+        h("div", { class: "card" },
+          h("div", { class: "two" },
+            h("label", { class: "f", "data-field": "type", for: "lv-type" }, "Jenis level", typeSel),
+            h("label", { class: "f", "data-field": "title", for: "lv-title" }, "Judul level", titleIn)),
+          h("div", { "data-field": "position" }, where),
+          h("div", { class: "banner info", style: "margin:0" }, h("div", {}, h("strong", {}, "Aturan: "), meta.rules[d.type], " ", meta.rules.QUIZ)),
+          h("ul", { class: "checks", id: "checks" })),
+        stepsBox,
+        addRow,
+        h("div", { class: "savebar" }, saveBtn,
+          h("a", { class: "btn", href: "#/courses/" + ed.courseId, style: "text-decoration:none" }, "Batal"),
+          h("span", { class: "muted small", id: "save-hint" }))),
+      h("aside", { class: "phone-wrap", "aria-label": "Pratinjau aplikasi" },
+        h("div", { class: "phone", id: "phone" }),
+        h("div", { class: "phone-nav" },
+          h("button", { class: "btn icon", "aria-label": "Langkah sebelumnya", onclick: () => { ed.previewIdx = Math.max(0, ed.previewIdx - 1); ed.answer = null; drawPreview(); highlightCard(); } }, "◀"),
+          h("span", { id: "phone-pos", class: "muted small" }),
+          h("button", { class: "btn icon", "aria-label": "Langkah berikutnya", onclick: () => { ed.previewIdx = Math.min(ed.draft.steps.length - 1, ed.previewIdx + 1); ed.answer = null; drawPreview(); highlightCard(); } }, "▶")))));
+  updateChecks();
+  drawPreview();
+  highlightCard();
+}
+
+function switchType(t) {
+  const d = ed.draft;
+  d.type = t;
+  if (!structureOk(d).ok) {
+    if (t === "PRACTICE" && confirm("Level PRACTICE berisi tepat 3 kuis. Ganti langkah-langkah sekarang dengan 3 kuis (kuis yang sudah ada dipakai lebih dulu)?")) {
+      const quizzes = d.steps.filter((s) => s.kind === "QUIZ").slice(0, 3);
+      while (quizzes.length < 3) quizzes.push(template("QUIZ"));
+      d.steps = quizzes;
+    } else if (t === "LESSON" && confirm("Level LESSON berisi 1-2 materi lalu 1 kuis. Ganti dengan 1 materi baca + kuis pertama yang ada?")) {
+      d.steps = [template("READ"), d.steps.find((s) => s.kind === "QUIZ") || template("QUIZ")];
+    }
+  }
+  ed.previewIdx = 0;
+  drawEditor();
+  changed();
+}
+
+function moveStep(i, dlt) {
+  const s = ed.draft.steps;
+  [s[i], s[i + dlt]] = [s[i + dlt], s[i]];
+  ed.previewIdx = i + dlt;
+  drawEditor(); changed();
+}
+
+function stepCard(s, i) {
+  const n = ed.draft.steps.length;
+  const f = "steps." + i;
+  const focus = () => { if (ed.previewIdx !== i) { ed.previewIdx = i; ed.answer = null; drawPreview(); highlightCard(); } };
+  const txt = (obj, key, attrs) => h(attrs && attrs.area ? "textarea" : "input", {
+    type: "text", value: obj[key] || "", maxlength: (attrs && attrs.max) || 1000, rows: attrs && attrs.rows,
+    placeholder: attrs && attrs.placeholder, "aria-label": attrs && attrs.aria,
+    oninput: (e) => { obj[key] = e.target.value; changed(); } });
+
+  const kindSel = h("select", { "aria-label": "Jenis langkah " + (i + 1), style: "width:auto;margin:0", value: s.kind, onchange: (e) => {
+    if (!confirm("Mengganti jenis langkah akan mengosongkan isinya. Lanjut?")) { e.target.value = s.kind; return; }
+    ed.draft.steps[i] = template(e.target.value); drawEditor(); changed();
+  } }, meta.stepKinds.map((k) => h("option", { value: k }, k)));
+
+  let body;
+  if (s.kind === "READ") {
+    const ps = s.content.paragraphs;
+    body = h("div", { "data-field": f + ".content.paragraphs" },
+      h("div", { class: "f" }, "Paragraf ", h("span", { class: "hint muted" }, "(1–8)")),
+      ps.map((p, j) => h("div", { class: "opt", "data-field": f + ".content.paragraphs." + j },
+        h("textarea", { rows: 3, value: p, maxlength: 1000, "aria-label": "Paragraf " + (j + 1), oninput: (e) => { ps[j] = e.target.value; changed(); } }),
+        h("button", { class: "btn icon danger", "aria-label": "Hapus paragraf " + (j + 1), disabled: ps.length <= 1, onclick: () => { ps.splice(j, 1); drawEditor(); changed(); } }, "✕"))),
+      h("button", { class: "btn", disabled: ps.length >= 8, onclick: () => { ps.push(""); drawEditor(); changed(); } }, "+ Paragraf"));
+  } else if (s.kind === "EXAMPLES") {
+    const exs = s.content.examples;
+    body = h("div", { "data-field": f + ".content.examples" },
+      exs.map((ex, j) => {
+        const ef = f + ".content.examples." + j;
+        return h("div", { class: "sub", "data-field": ef },
+          h("div", { class: "two" },
+            h("label", { class: "f", "data-field": ef + ".label" }, "Label", txt(ex, "label", { max: 40 })),
+            h("label", { class: "f", "data-field": ef + ".tone" }, "Nada",
+              h("select", { value: ex.tone, onchange: (e) => {
+                const old = ex.tone; ex.tone = e.target.value;
+                if (ex.label === (old === "GOOD" ? "CONTOH BAIK" : "CONTOH BURUK")) ex.label = ex.tone === "GOOD" ? "CONTOH BAIK" : "CONTOH BURUK";
+                drawEditor(); changed();
+              } }, meta.exampleTones.map((t) => h("option", { value: t }, t === "GOOD" ? "Baik (hijau)" : "Buruk (merah)"))))),
+          h("label", { class: "f", "data-field": ef + ".caption" }, "Keterangan", txt(ex, "caption", { area: true, rows: 2 })),
+          h("label", { class: "f", "data-field": ef + ".illustration" }, "Gambar",
+            h("select", { value: ex.illustration || "", onchange: (e) => { ex.illustration = e.target.value || null; changed(); } },
+              h("option", { value: "" }, "Tanpa gambar"),
+              meta.illustrations.map((il) => h("option", { value: il.key }, il.key + " — " + il.description)))),
+          h("button", { class: "btn danger", disabled: exs.length <= 1, onclick: () => { exs.splice(j, 1); drawEditor(); changed(); } }, "Hapus contoh"));
+      }),
+      h("button", { class: "btn", disabled: exs.length >= 4, onclick: () => { exs.push({ label: "CONTOH BAIK", tone: "GOOD", caption: "", illustration: null }); drawEditor(); changed(); } }, "+ Contoh"));
+  } else {
+    const q = s.content;
+    const group = "correct-" + i;
+    body = h("div", {},
+      h("label", { class: "f", "data-field": f + ".content.question" }, "Pertanyaan", txt(q, "question", { area: true, rows: 2, max: 300 })),
+      h("div", { "data-field": f + ".content.options" },
+        h("div", { class: "f" }, "Pilihan jawaban ", h("span", { class: "hint muted" }, "(pilih tombol bulat untuk jawaban yang benar)")),
+        q.options.map((o, j) => h("div", { class: "opt", "data-field": f + ".content.options." + j },
+          h("input", { type: "radio", name: group, checked: o.correct, "aria-label": "Jawaban " + (j + 1) + " benar",
+            onchange: () => { q.options.forEach((x, k) => (x.correct = k === j)); changed(); } }),
+          h("input", { type: "text", value: o.text, maxlength: 200, placeholder: "Pilihan " + (j + 1), "aria-label": "Teks pilihan " + (j + 1),
+            oninput: (e) => { o.text = e.target.value; changed(); } })))),
+      h("div", { class: "two" },
+        h("label", { class: "f", "data-field": f + ".content.feedbackCorrect" }, "Umpan balik jika benar", txt(q, "feedbackCorrect", { area: true, rows: 2 })),
+        h("label", { class: "f", "data-field": f + ".content.feedbackWrong" }, "Umpan balik jika salah", txt(q, "feedbackWrong", { area: true, rows: 2 }))));
+  }
+
+  return h("div", { class: "step", "data-step": i, "data-field": f, onfocusin: focus },
+    h("div", { class: "step-head" },
+      h("span", { class: "kind" }, "Langkah " + (i + 1)), kindSel,
+      h("span", { class: "chip" + (s.kind === "QUIZ" ? " quiz" : "") }, meta.modeLabels[s.kind]),
+      h("span", { class: "grow" }),
+      h("button", { class: "btn icon", "aria-label": "Naikkan langkah " + (i + 1), disabled: i === 0, onclick: () => moveStep(i, -1) }, "↑"),
+      h("button", { class: "btn icon", "aria-label": "Turunkan langkah " + (i + 1), disabled: i === n - 1, onclick: () => moveStep(i, 1) }, "↓"),
+      h("button", { class: "btn icon danger", "aria-label": "Hapus langkah " + (i + 1), disabled: n <= 1, onclick: () => {
+        if (!confirm("Hapus langkah " + (i + 1) + "?")) return;
+        ed.draft.steps.splice(i, 1); ed.previewIdx = Math.min(ed.previewIdx, ed.draft.steps.length - 1); drawEditor(); changed();
+      } }, "✕")),
+    h("div", { class: "two" },
+      h("label", { class: "f", "data-field": f + ".title" }, "Judul langkah ", h("span", { class: "hint" }, "(opsional)"), txt(s, "title", { max: 120 })),
+      h("label", { class: "f", "data-field": f + ".mascotMessage" }, "Pesan maskot ", h("span", { class: "hint" }, "(opsional)"), txt(s, "mascotMessage", { max: 200 }))),
+    body);
+}
+
+function highlightCard() {
+  document.querySelectorAll(".step").forEach((el) => el.classList.toggle("active", +el.dataset.step === ed.previewIdx));
+}
+
+// Client-side mirror of admin_service rules, for instant feedback. The backend stays the source of truth.
+function structureOk(d) {
+  const kinds = d.steps.map((s) => s.kind);
+  if (d.type === "PRACTICE") {
+    return { ok: kinds.length === 3 && kinds.every((k) => k === "QUIZ"), text: "Tepat 3 langkah kuis (sekarang " + kinds.filter((k) => k === "QUIZ").length + " kuis dari " + kinds.length + " langkah)" };
+  }
+  const material = kinds.slice(0, -1);
+  return { ok: kinds.length >= 2 && kinds.length <= 3 && kinds[kinds.length - 1] === "QUIZ" && material.every((k) => k !== "QUIZ"),
+    text: "1–2 langkah materi, lalu diakhiri tepat 1 kuis" };
+}
+function stepProblem(s, i) {
+  const n = "Langkah " + (i + 1) + ": ";
+  const blank = (v) => !v || !String(v).trim();
+  if (s.kind === "READ") {
+    if (s.content.paragraphs.some(blank)) return n + "ada paragraf kosong";
+  } else if (s.kind === "EXAMPLES") {
+    if (s.content.examples.some((e) => blank(e.label) || blank(e.caption))) return n + "label dan keterangan contoh wajib diisi";
+  } else {
+    const q = s.content;
+    if (blank(q.question)) return n + "pertanyaan kosong";
+    if (q.options.some((o) => blank(o.text))) return n + "semua 4 pilihan wajib diisi";
+    if (q.options.filter((o) => o.correct).length !== 1) return n + "pilih tepat 1 jawaban benar";
+    if (blank(q.feedbackCorrect) || blank(q.feedbackWrong)) return n + "umpan balik wajib diisi";
+  }
+  return null;
+}
+function updateChecks() {
+  const d = ed.draft;
+  const st = structureOk(d);
+  const problems = d.steps.map(stepProblem).filter(Boolean);
+  const items = [
+    { ok: !!d.title.trim(), text: "Judul level terisi" },
+    st,
+    { ok: problems.length === 0, text: problems.length ? problems[0] : "Semua isian langkah lengkap" },
+  ];
+  const ul = document.getElementById("checks");
+  if (ul) ul.replaceChildren(...items.map((it) => h("li", { class: it.ok ? "ok" : "bad" }, (it.ok ? "✓ " : "✗ ") + it.text)));
+  const allOk = items.every((it) => it.ok);
+  const btn = document.getElementById("save-btn");
+  if (btn) btn.disabled = !allOk;
+  const hint = document.getElementById("save-hint");
+  if (hint) hint.textContent = !allOk ? "Lengkapi daftar periksa dulu." : dirty ? "Ada perubahan yang belum disimpan." : "";
+}
+
+function drawPreview() {
+  const phone = document.getElementById("phone");
+  if (!phone) return;
+  const steps = ed.draft.steps;
+  const i = Math.min(ed.previewIdx, steps.length - 1);
+  const s = steps[i];
+  document.getElementById("phone-pos").textContent = "Langkah " + (i + 1) + " / " + steps.length;
+  const ph = (v, fallback) => (v && v.trim() ? v : h("span", { class: "empty" }, fallback));
+  let body;
+  if (s.kind === "READ") {
+    body = s.content.paragraphs.map((p) => h("p", {}, ph(p, "(paragraf kosong)")));
+  } else if (s.kind === "EXAMPLES") {
+    body = s.content.examples.map((e) => {
+      const il = e.illustration && meta.illustrations.find((x) => x.key === e.illustration);
+      return h("div", { class: "ex" + (e.tone === "BAD" ? " bad" : "") },
+        h("div", { class: "lbl" }, e.label || ""),
+        h("div", { class: "illu" }, il ? ["🖼 " + il.key, h("br"), il.description] : "Tanpa gambar"),
+        h("div", { class: "small" }, ph(e.caption, "(keterangan kosong)")));
+    });
+  } else {
+    const q = s.content;
+    body = [h("p", {}, h("strong", {}, ph(q.question, "(pertanyaan kosong)"))),
+      q.options.map((o, j) => h("button", {
+        class: "qopt" + (ed.answer == null ? "" : o.correct ? " right" : j === ed.answer ? " wrong" : ""),
+        onclick: () => { ed.answer = j; drawPreview(); } }, ph(o.text, "(pilihan " + (j + 1) + ")"))),
+      ed.answer == null ? null : (q.options[ed.answer] && q.options[ed.answer].correct
+        ? h("div", { class: "feedback right" }, q.feedbackCorrect)
+        : h("div", { class: "feedback wrong" }, q.feedbackWrong))];
+  }
+  phone.replaceChildren(
+    h("div", { class: "phone-top" },
+      h("span", { class: "chip" + (s.kind === "QUIZ" ? " quiz" : "") }, meta.modeLabels[s.kind]),
+      h("span", { class: "muted small" }, (i + 1) + "/" + steps.length)),
+    h("div", { class: "phone-body" }, s.title && s.title.trim() ? h("h3", {}, s.title) : null, body),
+    s.mascotMessage && s.mascotMessage.trim() ? h("div", { class: "mascot" }, h("div", { class: "face", "aria-hidden": "true" }, "⚖️"), h("div", { class: "say" }, s.mascotMessage)) : null);
+}
+
+function payloadSteps() {
+  const opt = (v) => (v && v.trim() ? v : null);
+  return ed.draft.steps.map((s) => {
+    const content = clone(s.content);
+    if (s.kind === "EXAMPLES") content.examples.forEach((e) => { e.illustration = e.illustration || null; });
+    return { kind: s.kind, title: opt(s.title), mascotMessage: opt(s.mascotMessage), content };
+  });
+}
+
+async function save() {
+  const btn = document.getElementById("save-btn");
+  const root = document.getElementById("editor-form");
+  clearErrors(root);
+  btn.disabled = true;
+  const d = ed.draft;
+  const base = "/admin/courses/" + ed.courseId + "/levels";
+  try {
+    let pos = ed.position;
+    if (pos == null) {
+      const body = { type: d.type, title: d.title, steps: payloadSteps() };
+      if (ed.insertAt) body.position = ed.insertAt;
+      const lv = await api("POST", base, body);
+      pos = lv.position;
+      flashNotice("Level dibuat di posisi " + pos + ". Nomor level di aplikasi ikut berubah.");
+    } else {
+      const orig = JSON.parse(ed.original);
+      if (d.title !== orig.title) await api("PATCH", base + "/" + pos, { title: d.title });
+      // Steps and type go in one call, so LESSON <-> PRACTICE can switch atomically.
+      await api("PUT", base + "/" + pos + "/steps", { type: d.type, steps: payloadSteps() });
+      toast("Level disimpan");
+    }
+    sessionStorage.setItem("legaloo_ingest_hint", "1");
+    dirty = false;
+    if (ed.position == null) go("#/courses/" + ed.courseId + "/levels/" + pos);
+    else renderEditor(ed.courseId, pos);
+  } catch (e) {
+    showError(e, root);
+    btn.disabled = false;
+  }
+}
+
+// ---------------------------------------------------------------- errors
+function clearErrors(root) {
+  (root || document).querySelectorAll(".field-error").forEach((el) => el.remove());
+  (root || document).querySelectorAll(".has-error").forEach((el) => el.classList.remove("has-error"));
+}
+
+// Puts the backend's message on the input named by its dotted `field`
+// (e.g. steps.2.content.options), falling back to the closest parent that exists.
+function showError(err, root) {
+  if (err.status === 401 || err.status === 403) return;
+  root = root || document;
+  let f = err.field || "";
+  let el = null;
+  while (f) {
+    el = root.querySelector('[data-field="' + CSS.escape(f) + '"]');
+    if (el) break;
+    f = f.includes(".") ? f.slice(0, f.lastIndexOf(".")) : "";
+  }
+  const m = /^steps\.(\d+)/.exec(err.field || "");
+  if (m && ed) { ed.previewIdx = +m[1]; drawPreview(); highlightCard(); }
+  if (!el) { toast(err.message, true); return; }
+  el.classList.add("has-error");
+  el.insertBefore(h("div", { class: "field-error", role: "alert" }, err.message), el.firstChild);
+  el.scrollIntoView({ behavior: "smooth", block: "center" });
+  const input = el.querySelector("input, textarea, select");
+  if (input) input.focus({ preventScroll: true });
+  toast(err.message, true);
+}
+
+// ---------------------------------------------------------------- boot
+(async function boot() {
+  if (!token) return renderLogin();
+  try {
+    me = await api("GET", "/me");
+    if (me.role !== "ADMIN") return logout("Akun ini bukan admin");
+    meta = await api("GET", "/admin/meta");
+    route();
+  } catch (e) {
+    if (e.status !== 401 && e.status !== 403) renderLogin(e.message);
+  }
+})();
+</script>
+</body>
+</html>

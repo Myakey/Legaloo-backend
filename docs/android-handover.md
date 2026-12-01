@@ -1,20 +1,22 @@
 # Legaloo backend: handover for the Android app
 
-Status 2026-11-23: auth, courses, progress, lessons and level completion are implemented and tested against the real Supabase database. The chat (`POST /chat`) has the endpoint, but it is **not ready for the demo yet** (Gemini key and lesson corpus still to do).
+Status 2026-12-01: auth, courses, progress, lessons, level completion **and the chat** are implemented. All of it passes the end-to-end smoke test (`scripts/smoke_test.py`) against a real Postgres. The lesson content is now edited through an admin website (Next.js, separate project), so courses, levels and steps can change without an app update. The app must therefore always load them from the API, never from `DummyData`.
 
 ## Base URL
 
-| Where the app runs | Base URL |
-|---|---|
-| Android emulator, backend in WSL on the same PC | `http://10.0.2.2:8000` |
-| Physical phone over USB (`adb reverse tcp:8000 tcp:8000`) | `http://localhost:8000` |
-| Production (after Vercel deploy) | `https://<project>.vercel.app` (TBD) |
+**Use this in the app:**
 
-Start the backend with `uv run uvicorn legaloo.main:app --reload --host 0.0.0.0 --port 8000`. Interactive docs: `<base>/docs`.
+```
+https://legaloo-backend.vercel.app
+```
+
+Interactive docs: https://legaloo-backend.vercel.app/docs
+
+Local dev only (backend running in WSL): emulator `http://10.0.2.2:8000`, USB phone with `adb reverse tcp:8000 tcp:8000` → `http://localhost:8000`.
 
 App setup needed:
 - `<uses-permission android:name="android.permission.INTERNET" />` in the manifest.
-- Plain `http://` dev URLs need a **debug-only** `networkSecurityConfig` that allows cleartext.
+- The production URL is HTTPS, so no cleartext config is needed. Only the local `http://` dev URLs need a **debug-only** `networkSecurityConfig` that allows cleartext.
 - JSON parser: `Json { ignoreUnknownKeys = true }` (the API sends a few extra fields, such as level `title`).
 
 ## Conventions
@@ -42,7 +44,7 @@ App setup needed:
 | GET | `/courses/{courseId}` | Bearer | one course |
 | GET | `/courses/{courseId}/levels/{levelId}/lesson` | Bearer | hard-coded `CourseMaterial1Screen` |
 | POST | `/courses/{courseId}/levels/{levelId}/complete` | Bearer | finishing a level |
-| POST | `/chat` | – | "Tanya Legaloo" (not ready yet) |
+| POST | `/chat` | – | "Tanya Legaloo" |
 | GET | `/health` | – | server check |
 
 `levelId` is the level's position within its course (1..n), the same as `LevelNode.id`.
@@ -80,7 +82,7 @@ Email already registered (case-insensitive) → **409** `Email sudah terdaftar`,
 ### GET /me
 
 ```json
-{ "id": "uuid", "name": "Budi Santoso", "email": "budi@legaloo.id", "dailyGoalMinutes": 10 }
+{ "id": "uuid", "name": "Budi Santoso", "email": "budi@legaloo.id", "dailyGoalMinutes": 10, "role": "LEARNER" }
 ```
 
 ### GET /me/progress
@@ -156,7 +158,7 @@ Call this when the user finishes the level.
 - Use the response to update the course map and the home screen without extra requests.
 - Locked level → **403**. Calling it again on a completed level is fine.
 
-### POST /chat (not ready yet)
+### POST /chat
 
 ```json
 { "query": "Apakah penumpang motor wajib pakai helm?", "voice_mode": false }
@@ -165,6 +167,22 @@ Call this when the user finishes the level.
 Note: this body is **snake_case** (`voice_mode`), unlike the rest of the API.
 
 The response is a **streamed `text/plain`** body (not JSON). Read it incrementally with OkHttp `response.body!!.source()` and append text as it arrives. Don't use `.string()`. `voice_mode: true` returns short plain-text answers suited to on-device TTS.
+
+What to expect:
+- Answers are plain text (no markdown), in simple Indonesian for young learners. Show them as-is.
+- The first answer can take 1–3 s to start. Show a typing indicator until the first bytes arrive.
+- Questions outside the lessons start with a fixed line `Catatan: ... informasi umum ya.` Questions that aren't about law at all are politely redirected to a lesson topic.
+- If the model fails, the stream still returns 200 with a short Indonesian apology (`Maaf, Legaloo belum bisa menjawab sekarang...`). If it breaks partway, the text ends with `Maaf, jawabannya terputus. Coba tanya lagi ya.` So there's no error JSON to parse on this endpoint.
+
+## Content can change (admin website)
+
+Admins can add, edit, reorder and delete courses, levels and steps at any time. For the app this means:
+- Don't cache lessons across app launches without refetching. Treat `GET /courses` as the source of truth for the course map.
+- A level's `id` is its position. When an admin inserts or deletes a level, later levels shift by one. Always use the ids from the latest `GET /courses` response.
+- Step `kind` is `READ`, `EXAMPLES` or `QUIZ` today. If the app ever receives a kind it doesn't know (a future game step), **skip that step** instead of crashing. The backend only allows new kinds after the app supports them, but older app versions will still be installed.
+- An `illustration` key the app doesn't know means "no picture", as before.
+
+`GET /me` now also returns `"role": "LEARNER" | "ADMIN"`. The app can ignore it.
 
 ## Demo accounts
 
@@ -178,7 +196,7 @@ The backend team re-runs `db/seed.sql` on the morning of the demo, which resets 
 ## Quick test from a terminal
 
 ```sh
-B=http://localhost:8000
+B=https://legaloo-backend.vercel.app
 T=$(curl -s -X POST $B/auth/login -H 'content-type: application/json' \
   -d '{"email":"budi@legaloo.id","password":"legaloo123"}' | python3 -c 'import json,sys;print(json.load(sys.stdin)["token"])')
 curl -s $B/courses -H "authorization: Bearer $T"

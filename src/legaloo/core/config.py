@@ -12,15 +12,36 @@ class Settings(BaseSettings):
     # Embeddings + generation.
     gemini_api_key: str = ""
     embedding_model: str = "gemini-embedding-001"
-    llm_model: str = "gemini-2.5-flash"
+    # Lite models: fast, and the least likely to 503 under load on the free tier.
+    llm_model: str = "gemini-3.5-flash-lite"
+    # Comma-separated, tried in order when the model before fails before streaming
+    # any text (503 overloaded, 404 retired, 429 rate limit, timeout).
+    llm_fallback_models: str = "gemini-flash-lite-latest,gemini-3.1-flash-lite"
 
     # Retrieval behaviour.
     top_k: int = 5
     max_context_chars: int = 6000
+    # Chunks below this cosine similarity are dropped. Measured with
+    # gemini-embedding-001 at 768 dims: on-topic questions 0.69-0.78,
+    # off-topic ones 0.54-0.59. Re-check after changing the embedding model.
+    min_score: float = 0.65
+
+    # Browser origins allowed to call the API (the Next.js admin), comma-separated,
+    # e.g. "http://localhost:3000,https://legaloo-admin.vercel.app". Empty = CORS off.
+    cors_origins: str = ""
 
     # Auth (HS256 JWT). Must be set in every environment; tokens can't be issued without it.
     jwt_secret: str = ""
     jwt_expire_days: int = 30
+
+    @property
+    def llm_models(self) -> list[str]:
+        fallbacks = [m.strip() for m in self.llm_fallback_models.split(",")]
+        return list(dict.fromkeys([self.llm_model, *filter(None, fallbacks)]))
+
+    @property
+    def cors_origin_list(self) -> list[str]:
+        return [o.strip() for o in self.cors_origins.split(",") if o.strip()]
 
 
 @lru_cache
