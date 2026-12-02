@@ -45,11 +45,38 @@ log = logging.getLogger(__name__)
 MAX_REASONING_CHARS = 500
 MAX_FEEDBACK_CHARS = 600
 
+# Fixed, hand-checked text shown instead of the AI feedback when a child's reasoning
+# says they are being hurt or want to hurt themselves. The model is asked to flag it
+# (safetyConcern); a narrow first-person keyword check backs it up, because in a
+# stress test the model kept grading such a message as "off topic" instead.
+# Hotlines as in prompt_service (checked 2026-12-01); re-check before each release.
+SAFETY_FEEDBACK = (
+    "Terima kasih sudah mau bercerita. Kalau ada yang menyakitimu atau kamu merasa "
+    "takut, itu bukan salahmu. Ceritakan segera kepada orang dewasa yang kamu percaya, "
+    "seperti guru atau keluarga. Kamu juga bisa menghubungi SAPA 129 (WhatsApp "
+    "08111-129-129), atau 112 kalau sedang dalam bahaya. Kalau kamu ingin menyakiti "
+    "diri sendiri, telepon Healing119: 119 lalu pilih 8."
+)
+_FIRST_PERSON_HARM = re.compile(
+    r"\b(aku|saya|gue|gw)\b(\W+\w+){0,3}?\W+"
+    r"(di(pukul|pukuli|sakiti|ancam|aniaya|siksa|tendang|tampar|lecehkan|rundung|bully)"
+    r"|takut pulang)\b"
+    r"|\b(ingin|pengen|pengin|mau)\s+mati\b|\bbunuh\s+diri\b|\bmenyakiti\s+diri\b",
+    re.IGNORECASE,
+)
+
+
+def mentions_harm(text: str) -> bool:
+    """Backstop for the model's safetyConcern flag: the child says they are hurt."""
+    return bool(_FIRST_PERSON_HARM.search(text))
+
 
 async def _require_unlocked(
     user: UserRow, course_id: int, s: AsyncSession | None = None
 ) -> None:
-    course = await course_repository.get_for_user(user.id, course_id, s)
+    course = await course_repository.get_for_user(
+        user.id, user.education_level, course_id, s
+    )
     if course is None:
         raise AppError(404, MSG_COURSE_NOT_FOUND)
     if not course.all_completed:
@@ -135,6 +162,8 @@ async def _grade_reasoning(
         }
     )
     feedback = _clean_feedback(data.get("feedback"))
+    if data.get("safetyConcern") is True or mentions_harm(reasoning):
+        return covered, SAFETY_FEEDBACK
     if not feedback:
         return None
     return covered, feedback

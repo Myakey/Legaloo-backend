@@ -1,6 +1,7 @@
 """Serves the admin website: one static HTML page with plain JS that calls /admin/*.
 
-Same origin as the API, so no CORS is needed. The page holds no secrets; every
+Same origin as the API, so no CORS is needed. Images may load from Cloudinary
+(lesson illustrations, previewed in the level editor). The page holds no secrets; every
 call it makes is authorized by the admin's Bearer token on the API side.
 """
 
@@ -25,7 +26,7 @@ async def admin_ui() -> FileResponse:
             "referrer-policy": "no-referrer",
             "content-security-policy": (
                 "default-src 'self'; script-src 'unsafe-inline'; "
-                "style-src 'unsafe-inline'; img-src 'self' data:; "
+                "style-src 'unsafe-inline'; img-src 'self' data: https://res.cloudinary.com; "
                 "connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; "
                 "form-action 'none'"
             ),

@@ -6,7 +6,7 @@ from uuid import UUID
 from pydantic import AwareDatetime, Field
 
 from .base import CamelModel
-from .course import Course, LevelType, StepKind, UserProgress
+from .course import Course, LevelType, StepKind, UnitKind, UserProgress
 
 # ------------------------------------------------------------------- Judge Mode
 
@@ -97,6 +97,7 @@ class ContentLevel(CamelModel):
     id: int
     type: LevelType
     title: str
+    unit_kind: UnitKind | None = None
     steps: list[ContentStep]
 
 
@@ -116,6 +117,9 @@ class ContentCourse(CamelModel):
     title: str
     unit_number: int
     unit_label: str
+    education_level: str | None = None
+    objectives: list[str] = Field(default_factory=list)
+    legal_basis: list[str] = Field(default_factory=list)
     levels: list[ContentLevel]
     judge_cases: list[ContentJudgeCase]
 

@@ -35,8 +35,21 @@ class Settings(BaseSettings):
     jwt_secret: str = ""
     jwt_expire_days: int = 30
 
+    # Cloudinary (lesson illustrations). Only scripts/upload_images.py needs the key
+    # and secret, so keep those out of Vercel; the cloud name alone builds image URLs.
+    cloudinary_cloud_name: str = ""
+    cloudinary_api_key: str = ""
+    cloudinary_api_secret: str = ""
+
     @field_validator(
-        "database_url", "gemini_api_key", "embedding_model", "llm_model", "jwt_secret"
+        "database_url",
+        "gemini_api_key",
+        "embedding_model",
+        "llm_model",
+        "jwt_secret",
+        "cloudinary_cloud_name",
+        "cloudinary_api_key",
+        "cloudinary_api_secret",
     )
     @classmethod
     def _strip(cls, v: str) -> str:

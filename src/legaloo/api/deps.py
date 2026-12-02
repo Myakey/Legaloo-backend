@@ -3,7 +3,7 @@ from typing import Annotated
 from fastapi import Depends
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
-from ..core.errors import MSG_ADMIN_ONLY, MSG_UNAUTHORIZED, AppError
+from ..core.errors import MSG_ADMIN_ONLY, MSG_NEED_LEVEL, MSG_UNAUTHORIZED, AppError
 from ..core.security import decode_access_token
 from ..repositories import user_repository
 from ..repositories.user_repository import UserRow
@@ -25,6 +25,17 @@ async def get_current_user(
 
 
 CurrentUser = Annotated[UserRow, Depends(get_current_user)]
+
+
+async def get_learner(user: CurrentUser) -> UserRow:
+    """Course content is per jenjang. An account without one gets 409 with
+    field "educationLevel", which tells the app to open the Pilih Jenjang screen."""
+    if user.education_level is None:
+        raise AppError(409, MSG_NEED_LEVEL, "educationLevel")
+    return user
+
+
+Learner = Annotated[UserRow, Depends(get_learner)]
 
 
 async def get_admin_user(user: CurrentUser) -> UserRow:

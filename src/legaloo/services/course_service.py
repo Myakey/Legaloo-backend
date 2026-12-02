@@ -21,12 +21,21 @@ def to_course(c: CourseState) -> Course:
         is_current=c.is_current,
         levels=[
             LevelNode(
-                id=lv.id, type=lv.type, state=lv.state, title=lv.title, stars=lv.stars
+                id=lv.id,
+                type=lv.type,
+                state=lv.state,
+                title=lv.title,
+                stars=lv.stars,
+                unit_kind=lv.unit_kind,
+                exam_score=lv.exam_score,
             )
             for lv in c.levels
         ],
         stars=c.stars,
-        max_stars=game_rules.MAX_STARS * len(c.levels),
+        max_stars=c.max_stars,
+        education_level=c.education_level,
+        objectives=c.objectives,
+        legal_basis=c.legal_basis,
         judge_unlocked=c.all_completed and c.judge_case_count > 0,
         judge_stars=c.judge_stars,
         judge_max_stars=game_rules.MAX_STARS * c.judge_case_count,
@@ -34,12 +43,15 @@ def to_course(c: CourseState) -> Course:
 
 
 async def list_courses(user: UserRow) -> list[Course]:
-    return [to_course(c) for c in await course_repository.list_for_user(user.id)]
+    courses = await course_repository.list_for_user(user.id, user.education_level)
+    return [to_course(c) for c in courses]
 
 
 async def get_course_state(user: UserRow, course_id: int) -> CourseState:
-    course = await course_repository.get_for_user(user.id, course_id)
-    if course is None:
+    course = await course_repository.get_for_user(
+        user.id, user.education_level, course_id
+    )
+    if course is None:  # unknown, archived, or another jenjang's course
         raise AppError(404, MSG_COURSE_NOT_FOUND)
     return course
 
@@ -50,7 +62,7 @@ async def get_course(user: UserRow, course_id: int) -> Course:
 
 async def get_progress(user: UserRow) -> UserProgress:
     stats = await progress_repository.get_stats(user.id)
-    courses = await course_repository.list_for_user(user.id)
+    courses = await course_repository.list_for_user(user.id, user.education_level)
     tokens = await token_service.status(user, stats.streak)
     total = await game_repository.total_stars(user.id)
     current = next(
@@ -66,7 +78,8 @@ async def get_progress(user: UserRow) -> UserProgress:
             for label, day in zip(WEEK_LABELS, stats.week, strict=True)
         ],
         current_course_id=current.id if current else 1,
-        current_unit_number=current.unit_number if current else 1,
+        # The unit the learner is on in the current chapter (first unfinished level).
+        current_unit_number=current.next_unit_number if current else 1,
         total_stars=total,
         tokens_left=tokens.left,
         tokens_max=tokens.max,

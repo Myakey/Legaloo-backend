@@ -22,7 +22,7 @@ def test_list_courses(client: TestClient, auth: dict[str, str]) -> None:
     r = client.get("/courses", headers=auth)
     assert r.status_code == 200
     courses = r.json()
-    assert [c["id"] for c in courses] == [1, 2]
+    assert [c["id"] for c in courses] == [1, 2, 10, 11]  # Budi's jenjang (SD) only
     c1 = courses[0]
     assert c1 == {
         "id": 1,
@@ -37,9 +37,14 @@ def test_list_courses(client: TestClient, auth: dict[str, str]) -> None:
         "judgeUnlocked": False,
         "judgeStars": 0,
         "judgeMaxStars": 0,
+        "educationLevel": "SD",
+        "objectives": [],
+        "legalBasis": [],
     }
     assert _states(c1) == ["COMPLETED", "COMPLETED", "ACTIVE", "LOCKED", "LOCKED"]
-    assert set(c1["levels"][0]) == {"id", "type", "state", "title", "stars"}
+    assert set(c1["levels"][0]) == {
+        "id", "type", "state", "title", "stars", "unitKind", "examScore"
+    }  # fmt: skip
     assert [lv["stars"] for lv in c1["levels"]] == [3, 3, 0, 0, 0]
     assert courses[1]["isCurrent"] is False
     assert _states(courses[1]) == ["COMPLETED", "ACTIVE", "LOCKED"]
@@ -61,7 +66,7 @@ def test_progress(client: TestClient, auth: dict[str, str]) -> None:
     assert p["minutesStudied"] == 6
     assert p["dailyGoalMinutes"] == 10
     assert p["currentCourseId"] == 1
-    assert p["currentUnitNumber"] == 2
+    assert p["currentUnitNumber"] == 3  # first unfinished level of the current course
     assert p["totalStars"] == 9
     assert (p["tokensLeft"], p["tokensMax"]) == (7, 7)  # 2 + min(streak 7, 5)
     assert [d["label"] for d in p["week"]] == ["S", "S", "R", "K", "J", "S", "M"]

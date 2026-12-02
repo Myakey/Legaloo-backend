@@ -72,7 +72,7 @@ def repo(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
         return calls.get("steps", steps)
 
     async def create_level(
-        s: Any, cid: int, pos: int, t: str, title: str, st: Any
+        s: Any, cid: int, pos: int, t: str, title: str, st: Any, uk: Any = None
     ) -> None:
         calls["create"] = (cid, pos, t, title)
         calls["steps"] = st
@@ -99,7 +99,9 @@ def test_admin_requires_admin_role(
     r = client.get("/admin/meta", headers=admin_auth)
     assert r.status_code == 200
     meta = r.json()
-    assert meta["stepKinds"] == ["READ", "EXAMPLES", "QUIZ", "SPOT"]
+    assert meta["stepKinds"] == [
+        "READ", "EXAMPLES", "QUIZ", "SPOT", "IMAGE", "CASE", "DRAG"
+    ]  # fmt: skip
     assert {i["key"] for i in meta["illustrations"]} == {
         "CROSSING_GREEN",
         "CROSSING_RED_CAR",
@@ -145,7 +147,7 @@ def test_valid_lesson_is_normalized() -> None:
             "steps.0.content.options",
             "Harus ada tepat 1 jawaban yang benar",
         ),
-        ({"kind": "DRAG"}, "steps.0.kind", "Jenis langkah tidak dikenal"),
+        ({"kind": "VIDEO"}, "steps.0.kind", "Jenis langkah tidak dikenal"),
         (
             {"kind": "READ", "content": {"paragraphs": ["ok", " "]}},
             "steps.0.content.paragraphs.1",
@@ -360,7 +362,7 @@ def test_replace_steps_can_switch_type(
 
     r = client.put(url, headers=admin_auth, json={**practice, "type": "PRACTICE"})
     assert r.status_code == 200
-    assert repo["update"] == {"type": "PRACTICE"}
+    assert repo["update"] == {"type": "PRACTICE", "unit_kind": None}
     assert [st.kind for st in repo["steps"]] == ["QUIZ"] * 3
 
     r = client.put(url, headers=admin_auth, json={**practice, "type": "GAME"})

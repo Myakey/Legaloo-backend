@@ -73,6 +73,10 @@ class User(Base):
             "daily_goal_minutes > 0", name="users_daily_goal_minutes_check"
         ),
         CheckConstraint("role in ('LEARNER', 'ADMIN')", name="users_role_check"),
+        CheckConstraint(
+            "education_level in ('SD', 'SMP', 'SMA')",
+            name="users_education_level_check",
+        ),
         Index("users_email_lower_key", func.lower(text("email")), unique=True),
     )
 
@@ -84,19 +88,47 @@ class User(Base):
     password_hash: Mapped[str] = mapped_column(Text)  # bcrypt, never plaintext
     daily_goal_minutes: Mapped[int] = mapped_column(Integer, server_default="10")
     role: Mapped[str] = mapped_column(Text, server_default="LEARNER")  # LEARNER | ADMIN
+    # SD | SMP | SMA. Chosen once (at registration, or once by older accounts) and
+    # then immutable: the trg_lock_education_level trigger (migration 0004) refuses
+    # any change once it is set.
+    education_level: Mapped[str | None] = mapped_column(Text)
+    education_level_set_at: Mapped[datetime | None] = mapped_column(
+        TIMESTAMP(timezone=True)
+    )
     created_at: Mapped[datetime] = mapped_column(
         TIMESTAMP(timezone=True), server_default=func.now()
     )
 
 
 class Course(Base):
+    """One chapter (bab) of one jenjang. `number` is 1..n among the active courses
+    of the same jenjang. Inactive (archived) courses are kept for their history
+    but never shown to learners."""
+
     __tablename__ = "courses"
+    __table_args__ = (
+        CheckConstraint(
+            "education_level in ('SD', 'SMP', 'SMA')",
+            name="courses_education_level_check",
+        ),
+        Index(
+            "courses_level_number",
+            "education_level",
+            "number",
+            unique=True,
+            postgresql_where=text("is_active and education_level is not null"),
+        ),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)
-    number: Mapped[int] = mapped_column(Integer, unique=True)
+    number: Mapped[int] = mapped_column(Integer)
     title: Mapped[str] = mapped_column(Text)
     unit_number: Mapped[int] = mapped_column(Integer, server_default="1")
     unit_label: Mapped[str] = mapped_column(Text)
+    education_level: Mapped[str | None] = mapped_column(Text)  # null = old content
+    is_active: Mapped[bool] = mapped_column(server_default="true")
+    objectives: Mapped[list[str]] = mapped_column(JSONB, server_default="[]")
+    legal_basis: Mapped[list[str]] = mapped_column(JSONB, server_default="[]")
 
 
 class Level(Base):
@@ -104,6 +136,10 @@ class Level(Base):
     __table_args__ = (
         CheckConstraint("position > 0", name="levels_position_check"),
         CheckConstraint("type in ('LESSON', 'PRACTICE')", name="levels_type_check"),
+        CheckConstraint(
+            "unit_kind in ('INTRO', 'ILLUSTRATED', 'QUIZ', 'ADVANCED', 'EXAM')",
+            name="levels_unit_kind_check",
+        ),
     )
 
     course_id: Mapped[int] = mapped_column(
@@ -115,6 +151,8 @@ class Level(Base):
     )
     type: Mapped[str] = mapped_column(Text)
     title: Mapped[str] = mapped_column(Text)
+    # Unit of a 5-unit chapter; null for old content (old LESSON/PRACTICE rules).
+    unit_kind: Mapped[str | None] = mapped_column(Text)
 
 
 class LessonStep(Base):
@@ -130,7 +168,7 @@ class LessonStep(Base):
         UniqueConstraint("course_id", "level_position", "position"),
         CheckConstraint("position > 0", name="lesson_steps_position_check"),
         CheckConstraint(
-            "kind in ('READ', 'EXAMPLES', 'QUIZ', 'SPOT')",
+            "kind in ('READ', 'EXAMPLES', 'QUIZ', 'SPOT', 'IMAGE', 'CASE', 'DRAG')",
             name="lesson_steps_kind_check",
         ),
     )
@@ -179,6 +217,44 @@ class LevelCompletion(Base):
     stars: Mapped[int] = mapped_column(SmallInteger, server_default="0")
     # When `stars` last increased: the leaderboard tie-break.
     stars_updated_at: Mapped[datetime | None] = mapped_column(TIMESTAMP(timezone=True))
+
+
+class ExamAttempt(Base):
+    """Every submitted chapter exam. Attempt 1 is the recorded score; the level is
+    COMPLETED (a level_completions row exists) once any attempt passed."""
+
+    __tablename__ = "exam_attempts"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["course_id", "level_position"],
+            ["levels.course_id", "levels.position"],
+            name="exam_attempts_course_id_level_position_fkey",
+            ondelete="CASCADE",
+            onupdate="CASCADE",
+        ),
+        UniqueConstraint("user_id", "course_id", "level_position", "attempt_number"),
+        CheckConstraint("score between 0 and 100", name="exam_attempts_score_check"),
+        CheckConstraint("attempt_number > 0", name="exam_attempts_attempt_check"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE")
+    )
+    course_id: Mapped[int] = mapped_column(Integer)
+    level_position: Mapped[int] = mapped_column(Integer)
+    attempt_number: Mapped[int] = mapped_column(Integer)  # 1 = first attempt
+    score: Mapped[int] = mapped_column(Integer)
+    correct_count: Mapped[int] = mapped_column(Integer)
+    total: Mapped[int] = mapped_column(Integer)
+    answers: Mapped[list[int | None]] = mapped_column(
+        JSONB
+    )  # option index per question
+    passed: Mapped[bool]
+    minutes_spent: Mapped[int] = mapped_column(Integer, server_default="0")
+    created_at: Mapped[datetime] = mapped_column(
+        TIMESTAMP(timezone=True), server_default=func.now()
+    )
 
 
 class StudyLog(Base):

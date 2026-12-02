@@ -7,7 +7,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..db import session as db
-from ..db.models import LessonStep, Level
+from ..db.models import Course, LessonStep, Level
 
 
 @dataclass(frozen=True)
@@ -47,7 +47,8 @@ async def get_steps(
 
 
 async def list_read_paragraphs() -> list[tuple[str, str]]:
-    """(level title, paragraph) for every paragraph of every READ step.
+    """(level title, paragraph) for every paragraph of every READ step of an
+    active course (archived courses stay out of the chat corpus).
 
     Used by scripts/ingest_lessons.py to build the demo chat corpus.
     """
@@ -65,9 +66,20 @@ async def list_read_paragraphs() -> list[tuple[str, str]]:
             & (Level.position == LessonStep.level_position),
         )
         .join(paragraph, paragraph.c.value.is_not(None))
-        .where(LessonStep.kind == "READ")
+        .join(Course, Course.id == LessonStep.course_id)
+        .where(LessonStep.kind == "READ", Course.is_active)
         .order_by(LessonStep.course_id, LessonStep.level_position, LessonStep.position)
     )
     async with db.use(None) as s:
         rows = (await s.execute(stmt)).all()
     return [(title, text) for title, text in rows]
+
+
+async def list_level_titles() -> list[str]:
+    """Every level title, archived courses included.
+
+    scripts/ingest_lessons.py deletes chat-corpus rows by these sources, so rows
+    of archived or renamed-away courses don't linger after a re-ingest.
+    """
+    async with db.use(None) as s:
+        return list((await s.scalars(select(Level.title).distinct())).all())

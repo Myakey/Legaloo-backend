@@ -11,6 +11,18 @@ The design and its reasons are in `docs/gamification.md` (decided 2026-12-02). T
 - [ ] `vercel --prod`, then `scripts/smoke_test.py` and `scripts/stress_judge.py` against Vercel, then re-seed.
 - [ ] Rehearse the demo script in `docs/gamification.md` against Vercel. Re-seed on the morning of the demo.
 
+## 0b. Jenjang + 5-unit curriculum (backend built 2026-12-02, local only)
+
+- [x] Migration `0004`, jenjang on accounts (immutable), courses per jenjang, unit kinds, IMAGE/CASE/DRAG, server-graded exams (`exam_attempts`), chapter unlocking.
+- [x] `scripts/seed_materi.py` (19 chapters from `db/materi-seed.json`, Cloudinary URLs), `db/seed.sql` rewritten (Judge cases moved, Budi SD, Siti SMP).
+- [x] Tests (`tests/test_jenjang.py`), `smoke_test.py`, `smoke_admin.py`, `stress_judge.py` updated; admin website (jenjang groups, archive, unit kinds, IMAGE/CASE/DRAG editors).
+- [x] Production: backed up, migrated to `0004`, `seed_materi.py`, `db/seed.sql`, `ingest_lessons.py` (2026-12-02).
+- [ ] `vercel --prod` **right away**, then `scripts/smoke_test.py https://legaloo-backend.vercel.app` and re-seed (`psql -f db/seed.sql`).
+- [ ] Android: jenjang picker on register (+ `PUT /me/education-level` on the 409), unit-aware map (no star screen for units 1/2/4), IMAGE (Coil), CASE, DRAG, the exam screen and result review, the chapter-locked snackbar. See `docs/android-handover.md`.
+- [ ] Content check: IMAGE `alt` texts in `materi-seed.json` still contain illustrator notes (e.g. "(Dapat memakai ulang gaya ilustrasi CROSSING …)"); screen readers will read them. Legal check of the module text and the two game swaps.
+- [ ] Judge cases for the other chapters (SD bab 5, SMP, SMA have none or one).
+- [ ] The chat is not jenjang-aware yet (one corpus for all levels).
+
 ## 1. Gamification MVP (backend done 2026-12-02)
 
 - [x] Migration `0003`: `level_completions.stars` / `stars_updated_at`, `judge_cases`, `judge_attempts`, `ai_token_usage`, `sync_events`, RLS on every new table.

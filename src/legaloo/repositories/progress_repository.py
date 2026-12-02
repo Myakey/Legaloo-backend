@@ -152,17 +152,29 @@ async def record_completion(
         ).returning(LevelCompletion.stars)
     )
 
-    if minutes > 0:
-        window = func.now() - literal_column(f"interval '{OFFLINE_MINUTES_WINDOW}'")
-        log = insert(StudyLog).values(
-            user_id=uid,
-            study_date=cast(func.timezone("Asia/Jakarta", when), Date),
-            minutes=case((when >= window, minutes), else_=0),
-        )
-        await session.execute(
-            log.on_conflict_do_update(
-                index_elements=["user_id", "study_date"],
-                set_={"minutes": StudyLog.minutes + log.excluded.minutes},
-            )
-        )
+    await _log_minutes(session, uid, minutes, when)
     return int(best or stars)
+
+
+async def _log_minutes(
+    session: AsyncSession, uid: uuid.UUID, minutes: int, when
+) -> None:  # type: ignore[no-untyped-def]
+    if minutes <= 0:
+        return
+    window = func.now() - literal_column(f"interval '{OFFLINE_MINUTES_WINDOW}'")
+    log = insert(StudyLog).values(
+        user_id=uid,
+        study_date=cast(func.timezone("Asia/Jakarta", when), Date),
+        minutes=case((when >= window, minutes), else_=0),
+    )
+    await session.execute(
+        log.on_conflict_do_update(
+            index_elements=["user_id", "study_date"],
+            set_={"minutes": StudyLog.minutes + log.excluded.minutes},
+        )
+    )
+
+
+async def add_minutes(session: AsyncSession, user_id: str, minutes: int) -> None:
+    """Study minutes without a completion (an exam attempt), on today's WIB day."""
+    await _log_minutes(session, uuid.UUID(user_id), minutes, func.now())

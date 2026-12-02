@@ -91,11 +91,22 @@ AI costs money, so AI access is metered by learning (tokens come from studying).
 
 Cosmetics, the weekly story, seasonal events and the weekly leaderboard. They need too much content or add little for the demo.
 
+## Jenjang, units and chapter exams (2026-12-02)
+
+The module's curriculum replaces the old 4 courses: each account belongs to one jenjang (SD, SMP or SMA, chosen at registration and fixed), and each chapter has 5 units. Stars follow what each unit is for:
+
+- Units 1, 2 and 4 (material: INTRO, ILLUSTRATED, ADVANCED) give **no stars**: reading isn't a performance, and stars for it would inflate the leaderboard.
+- Unit 3 (QUIZ) uses the PRACTICE rule (3/3 → 3, 2/3 → 2, else 1). Some unit-3 levels contain a game (DRAG in SD bab 3, SPOT in SMP bab 6).
+- Unit 5 (EXAM, 10 questions) is graded by the server, because it gates the next chapter: ≥ 90 → 3, ≥ 80 → 2, ≥ 70 → 1. The recorded score is the first attempt (it never changes), retakes are unlimited practice, and passing (KKM 70) on any attempt opens the next chapter. Stars come from the first passing attempt and stay fixed, so retaking can't farm stars.
+- So a chapter is worth 6 stars. Judge Mode cases exist for SD bab 1–4 and SMP bab 3.
+- Exams need a connection: they can't go through `/sync`, otherwise an offline client could report any score.
+
 ## Demo script (about 3 minutes)
 
-1. Log in as Budi. Home shows the 7-day streak and 7 Token Hakim: "studying earns AI access".
-2. Replay course 2 level 5 (PRACTICE, seeded at 2 stars): 2/3 keeps 2 stars, then 3/3 gives 3 stars.
-3. Open the leaderboard. Budi has moved from rank 6 to rank 5 (he passes Rina A., who has the same 18 stars but reached them earlier). Refresh it on a second device to show it's live.
-4. Open Judge Mode (Budi's course 2 is complete). Pick a verdict, type a reason. The AI returns the points covered, feedback and stars. Tokens go from 7 to 6.
-   Optional: play course 4's spot-the-difference level, and show a level played in airplane mode syncing when the connection is back.
-5. One slide: tokens cap AI cost, schools pay, then the roadmap.
+1. Log in as Budi (SD). Home shows the 7-day streak and 7 Token Hakim: "studying earns AI access". The map shows bab 1–2 done, bab 3 in progress, bab 4–5 locked.
+2. Open bab 3 level 2: a Cloudinary illustration. Then level 3, the DRAG game "Seberangkan Rina": drag her onto the zebra cross, 3/3 gives 3 stars.
+3. Open the leaderboard. Budi has moved from rank 6 (10 stars) to rank 5 (13, past Rina A. with 12). Refresh it on a second device to show it's live.
+4. Bab 2's exam shows recorded score 60 with a later passing retake (80): "the first try counts, retakes are for learning".
+5. Open Judge Mode in bab 1 or 2. Pick a verdict, type a reason. The AI returns the points covered, feedback and stars. Tokens go from 7 to 6.
+   Optional: show a level played in airplane mode syncing when the connection is back.
+6. One slide: tokens cap AI cost, schools pay, then the roadmap.

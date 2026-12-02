@@ -1,0 +1,667 @@
+{
+  "sd/bab1/u2-aturan-sekitar.png": {
+    "url": "https://res.cloudinary.com/h73mx60h/image/upload/v1796218589/legaloo/lesson-illustrations/sd/bab1/u2-aturan-sekitar.png",
+    "md5": "29abc3222b3eafe08e2ffd572a5d3c2a",
+    "width": 1200,
+    "height": 800,
+    "bytes": 59864
+  },
+  "sd/bab1/u3-q3-perpustakaan.png": {
+    "url": "https://res.cloudinary.com/h73mx60h/image/upload/v1796218589/legaloo/lesson-illustrations/sd/bab1/u3-q3-perpustakaan.png",
+    "md5": "de8575e96c6d933ce9b79956d5197d46",
+    "width": 1200,
+    "height": 900,
+    "bytes": 37454
+  },
+  "sd/bab1/u5-q5-sampah.png": {
+    "url": "https://res.cloudinary.com/h73mx60h/image/upload/v1796218589/legaloo/lesson-illustrations/sd/bab1/u5-q5-sampah.png",
+    "md5": "43c9734bd5f77dcd392ee0ea3e0f2153",
+    "width": 1200,
+    "height": 900,
+    "bytes": 25353
+  },
+  "sd/bab1/u5-q6-lampu.png": {
+    "url": "https://res.cloudinary.com/h73mx60h/image/upload/v1796218588/legaloo/lesson-illustrations/sd/bab1/u5-q6-lampu.png",
+    "md5": "ed32e9b91bf330cd2128ef7ef48e5231",
+    "width": 1200,
+    "height": 900,
+    "bytes": 26649
+  },
+  "sd/bab1/u5-q7-kelas.png": {
+    "url": "https://res.cloudinary.com/h73mx60h/image/upload/v1796218590/legaloo/lesson-illustrations/sd/bab1/u5-q7-kelas.png",
+    "md5": "b69a0adc512d4deb18ebf56d3e00d6b8",
+    "width": 1200,
+    "height": 900,
+    "bytes": 43387
+  },
+  "sd/bab2/u2-hak-anak.png": {
+    "url": "https://res.cloudinary.com/h73mx60h/image/upload/v1796218590/legaloo/lesson-illustrations/sd/bab2/u2-hak-anak.png",
+    "md5": "1b6362efdb513e4aa6da64846064d561",
+    "width": 1200,
+    "height": 800,
+    "bytes": 75498
+  },
+  "sd/bab2/u3-q3-akta.png": {
+    "url": "https://res.cloudinary.com/h73mx60h/image/upload/v1796218590/legaloo/lesson-illustrations/sd/bab2/u3-q3-akta.png",
+    "md5": "f9e7ab21744f3da8f139e3290ddcf170",
+    "width": 1200,
+    "height": 900,
+    "bytes": 53994
+  },
+  "sd/bab2/u5-q5-bermain.png": {
+    "url": "https://res.cloudinary.com/h73mx60h/image/upload/v1796218591/legaloo/lesson-illustrations/sd/bab2/u5-q5-bermain.png",
+    "md5": "f468799bc790373c69aff4c99e3d9ee3",
+    "width": 1200,
+    "height": 900,
+    "bytes": 36886
+  },
+  "sd/bab2/u5-q6-posyandu.png": {
+    "url": "https://res.cloudinary.com/h73mx60h/image/upload/v1796218591/legaloo/lesson-illustrations/sd/bab2/u5-q6-posyandu.png",
+    "md5": "aee010f77636dce2f2920d6be9070cec",
+    "width": 1200,
+    "height": 900,
+    "bytes": 42490
+  },
+  "sd/bab2/u5-q7-pr.png": {
+    "url": "https://res.cloudinary.com/h73mx60h/image/upload/v1796218592/legaloo/lesson-illustrations/sd/bab2/u5-q7-pr.png",
+    "md5": "dd8b6d823f4f74a61cd1e9d412f25a7e",
+    "width": 1200,
+    "height": 900,
+    "bytes": 24513
+  },
+  "sd/bab3/u2-menyeberang.png": {
+    "url": "https://res.cloudinary.com/h73mx60h/image/upload/v1796218592/legaloo/lesson-illustrations/sd/bab3/u2-menyeberang.png",
+    "md5": "b7f880efa2b83daedba5dc74288f44ce",
+    "width": 1200,
+    "height": 800,
+    "bytes": 31516
+  },
+  "sd/bab3/u3-q3-helm.png": {
+    "url": "https://res.cloudinary.com/h73mx60h/image/upload/v1796218592/legaloo/lesson-illustrations/sd/bab3/u3-q3-helm.png",
+    "md5": "2ddf686b0c30f5f3bbf1118c7a7117cb",
+    "width": 1200,
+    "height": 900,
+    "bytes": 28278
+  },
+  "sd/bab3/u5-q5-rambu-sekolah.png": {
+    "url": "https://res.cloudinary.com/h73mx60h/image/upload/v1796218592/legaloo/lesson-illustrations/sd/bab3/u5-q5-rambu-sekolah.png",
+    "md5": "8a40bc991b023584e9ad84f52744450b",
+    "width": 1200,
+    "height": 900,
+    "bytes": 27452
+  },
+  "sd/bab3/u5-q6-dilarang-parkir.png": {
+    "url": "https://res.cloudinary.com/h73mx60h/image/upload/v1796218593/legaloo/lesson-illustrations/sd/bab3/u5-q6-dilarang-parkir.png",
+    "md5": "f0b1c115f23ca9a78a1c9407248e8b65",
+    "width": 1200,
+    "height": 900,
+    "bytes": 27592
+  },
+  "sd/bab3/u5-q7-jpo.png": {
+    "url": "https://res.cloudinary.com/h73mx60h/image/upload/v1796218594/legaloo/lesson-illustrations/sd/bab3/u5-q7-jpo.png",
+    "md5": "dea605a8fd092d4209b104aadb061da4",
+    "width": 1200,
+    "height": 900,
+    "bytes": 34217
+  },
+  "sd/bab4/u2-berani-bicara.png": {
+    "url": "https://res.cloudinary.com/h73mx60h/image/upload/v1796218594/legaloo/lesson-illustrations/sd/bab4/u2-berani-bicara.png",
+    "md5": "0793942196c3d316d37fe0eb29d1feb7",
+    "width": 1200,
+    "height": 800,
+    "bytes": 49202
+  },
+  "sd/bab4/u3-q3-dikucilkan.png": {
+    "url": "https://res.cloudinary.com/h73mx60h/image/upload/v1796218595/legaloo/lesson-illustrations/sd/bab4/u3-q3-dikucilkan.png",
+    "md5": "4a4c3d531c5d416fb94f1980d2e0a530",
+    "width": 1200,
+    "height": 900,
+    "bytes": 35478
+  },
+  "sd/bab4/u5-q5-dorong.png": {
+    "url": "https://res.cloudinary.com/h73mx60h/image/upload/v1796218595/legaloo/lesson-illustrations/sd/bab4/u5-q5-dorong.png",
+    "md5": "e37641630beea96ee7c04cb93138e4bf",
+    "width": 1200,
+    "height": 900,
+    "bytes": 28562
+  },
+  "sd/bab4/u5-q6-chat.png": {
+    "url": "https://res.cloudinary.com/h73mx60h/image/upload/v1796218596/legaloo/lesson-illustrations/sd/bab4/u5-q6-chat.png",
+    "md5": "0689d65cd9ef661189f5612d76d3c4d0",
+    "width": 1200,
+    "height": 900,
+    "bytes": 36862
+  },
+  "sd/bab4/u5-q7-guru.png": {
+    "url": "https://res.cloudinary.com/h73mx60h/image/upload/v1796218596/legaloo/lesson-illustrations/sd/bab4/u5-q7-guru.png",
+    "md5": "8976774c9e3ea2da0c6bc0c87a8b774b",
+    "width": 1200,
+    "height": 900,
+    "bytes": 43468
+  },
+  "sd/bab5/u2-data-pribadi.png": {
+    "url": "https://res.cloudinary.com/h73mx60h/image/upload/v1796218596/legaloo/lesson-illustrations/sd/bab5/u2-data-pribadi.png",
+    "md5": "71dd12e6f6ab9d0553e5393709c170d4",
+    "width": 1200,
+    "height": 800,
+    "bytes": 45993
+  },
+  "sd/bab5/u3-q3-komentar.png": {
+    "url": "https://res.cloudinary.com/h73mx60h/image/upload/v1796218597/legaloo/lesson-illustrations/sd/bab5/u3-q3-komentar.png",
+    "md5": "382e32a5e95e5b79601be15632796057",
+    "width": 1200,
+    "height": 900,
+    "bytes": 49766
+  },
+  "sd/bab5/u5-q5-foto-seragam.png": {
+    "url": "https://res.cloudinary.com/h73mx60h/image/upload/v1796218597/legaloo/lesson-illustrations/sd/bab5/u5-q5-foto-seragam.png",
+    "md5": "15fbb2401964ed344eb01f825d4df3d0",
+    "width": 1200,
+    "height": 900,
+    "bytes": 34031
+  },
+  "sd/bab5/u5-q6-hadiah.png": {
+    "url": "https://res.cloudinary.com/h73mx60h/image/upload/v1796218598/legaloo/lesson-illustrations/sd/bab5/u5-q6-hadiah.png",
+    "md5": "e3c5e26193f615d8d175f995e9f83423",
+    "width": 1200,
+    "height": 900,
+    "bytes": 40780
+  },
+  "sd/bab5/u5-q7-sumber.png": {
+    "url": "https://res.cloudinary.com/h73mx60h/image/upload/v1796218598/legaloo/lesson-illustrations/sd/bab5/u5-q7-sumber.png",
+    "md5": "332c16da90a04f6ad8dff7099333d1c5",
+    "width": 1200,
+    "height": 900,
+    "bytes": 32406
+  },
+  "sma/bab1/u2-pohon-hukum.png": {
+    "url": "https://res.cloudinary.com/h73mx60h/image/upload/v1796218599/legaloo/lesson-illustrations/sma/bab1/u2-pohon-hukum.png",
+    "md5": "da78cfeb85830b087215362e0017269b",
+    "width": 1200,
+    "height": 800,
+    "bytes": 73362
+  },
+  "sma/bab1/u3-q3-dua-sengketa.png": {
+    "url": "https://res.cloudinary.com/h73mx60h/image/upload/v1796218599/legaloo/lesson-illustrations/sma/bab1/u3-q3-dua-sengketa.png",
+    "md5": "fadb92ac46eab41714b5aab4244fc31d",
+    "width": 1200,
+    "height": 900,
+    "bytes": 50359
+  },
+  "sma/bab1/u5-q5-lembaran-negara.png": {
+    "url": "https://res.cloudinary.com/h73mx60h/image/upload/v1796218599/legaloo/lesson-illustrations/sma/bab1/u5-q5-lembaran-negara.png",
+    "md5": "a4216562d7ee8e5df225485f670e328e",
+    "width": 1200,
+    "height": 900,
+    "bytes": 43056
+  },
+  "sma/bab1/u5-q6-sistem-dunia.png": {
+    "url": "https://res.cloudinary.com/h73mx60h/image/upload/v1796218600/legaloo/lesson-illustrations/sma/bab1/u5-q6-sistem-dunia.png",
+    "md5": "1fc5307412154650c04d6b0845c5e374",
+    "width": 1200,
+    "height": 900,
+    "bytes": 66945
+  },
+  "sma/bab1/u5-q7-pengadilan-agama.png": {
+    "url": "https://res.cloudinary.com/h73mx60h/image/upload/v1796218600/legaloo/lesson-illustrations/sma/bab1/u5-q7-pengadilan-agama.png",
+    "md5": "988b9eaf1dafe804351bc71e79a42897",
+    "width": 1200,
+    "height": 900,
+    "bytes": 36610
+  },
+  "sma/bab2/u2-peta-lembaga.png": {
+    "url": "https://res.cloudinary.com/h73mx60h/image/upload/v1796218600/legaloo/lesson-illustrations/sma/bab2/u2-peta-lembaga.png",
+    "md5": "d0edd3de6cd2b9e276ac9cbe5051df65",
+    "width": 1200,
+    "height": 800,
+    "bytes": 59793
+  },
+  "sma/bab2/u3-q3-sidang-paripurna.png": {
+    "url": "https://res.cloudinary.com/h73mx60h/image/upload/v1796218601/legaloo/lesson-illustrations/sma/bab2/u3-q3-sidang-paripurna.png",
+    "md5": "cade633c15299e6a0d43c4165b43ef69",
+    "width": 1200,
+    "height": 900,
+    "bytes": 50706
+  },
+  "sma/bab2/u5-q5-trias.png": {
+    "url": "https://res.cloudinary.com/h73mx60h/image/upload/v1796218601/legaloo/lesson-illustrations/sma/bab2/u5-q5-trias.png",
+    "md5": "d0a36415d4c18771bc2bc633a472f38a",
+    "width": 1200,
+    "height": 900,
+    "bytes": 38639
+  },
+  "sma/bab2/u5-q6-alur-impeachment.png": {
+    "url": "https://res.cloudinary.com/h73mx60h/image/upload/v1796218602/legaloo/lesson-illustrations/sma/bab2/u5-q6-alur-impeachment.png",
+    "md5": "ad388ab30f1b5a638b512287c691b52f",
+    "width": 1200,
+    "height": 900,
+    "bytes": 38692
+  },
+  "sma/bab2/u5-q7-dpd.png": {
+    "url": "https://res.cloudinary.com/h73mx60h/image/upload/v1796218602/legaloo/lesson-illustrations/sma/bab2/u5-q7-dpd.png",
+    "md5": "e6e086cb6b555bab4d76ead24fd46c9f",
+    "width": 1200,
+    "height": 900,
+    "bytes": 49637
+  },
+  "sma/bab3/u2-jenis-pidana.png": {
+    "url": "https://res.cloudinary.com/h73mx60h/image/upload/v1796218603/legaloo/lesson-illustrations/sma/bab3/u2-jenis-pidana.png",
+    "md5": "16cdb199034ce07cd11734b3b0e2ed18",
+    "width": 1200,
+    "height": 800,
+    "bytes": 67147
+  },
+  "sma/bab3/u3-q3-kerja-sosial.png": {
+    "url": "https://res.cloudinary.com/h73mx60h/image/upload/v1796218603/legaloo/lesson-illustrations/sma/bab3/u3-q3-kerja-sosial.png",
+    "md5": "a7092d46c6f251e23602b05eccd34138",
+    "width": 1200,
+    "height": 900,
+    "bytes": 35214
+  },
+  "sma/bab3/u5-q5-alur-pidana.png": {
+    "url": "https://res.cloudinary.com/h73mx60h/image/upload/v1796218604/legaloo/lesson-illustrations/sma/bab3/u5-q5-alur-pidana.png",
+    "md5": "7463eef7c759e56e0593256ead406364",
+    "width": 1200,
+    "height": 900,
+    "bytes": 33763
+  },
+  "sma/bab3/u5-q6-lbh.png": {
+    "url": "https://res.cloudinary.com/h73mx60h/image/upload/v1796218604/legaloo/lesson-illustrations/sma/bab3/u5-q6-lbh.png",
+    "md5": "30d8f4bd1bd43ff4f4604bfee4e42a7f",
+    "width": 1200,
+    "height": 900,
+    "bytes": 35929
+  },
+  "sma/bab3/u5-q7-hierarki-pengadilan.png": {
+    "url": "https://res.cloudinary.com/h73mx60h/image/upload/v1796218604/legaloo/lesson-illustrations/sma/bab3/u5-q7-hierarki-pengadilan.png",
+    "md5": "2330b5ead7b9a28aae1b68beb94b89de",
+    "width": 1200,
+    "height": 900,
+    "bytes": 25194
+  },
+  "sma/bab4/u2-syarat-sah.png": {
+    "url": "https://res.cloudinary.com/h73mx60h/image/upload/v1796218605/legaloo/lesson-illustrations/sma/bab4/u2-syarat-sah.png",
+    "md5": "0d3f16ad34054a2f647f48bcb81377b8",
+    "width": 1200,
+    "height": 800,
+    "bytes": 44713
+  },
+  "sma/bab4/u3-q3-kontrak-kos.png": {
+    "url": "https://res.cloudinary.com/h73mx60h/image/upload/v1796218606/legaloo/lesson-illustrations/sma/bab4/u3-q3-kontrak-kos.png",
+    "md5": "b04d146c8119c665bc78747b550c18e4",
+    "width": 1200,
+    "height": 900,
+    "bytes": 57420
+  },
+  "sma/bab4/u5-q5-somasi.png": {
+    "url": "https://res.cloudinary.com/h73mx60h/image/upload/v1796218605/legaloo/lesson-illustrations/sma/bab4/u5-q5-somasi.png",
+    "md5": "63f4d280c511f865e8776ab2063b0c7f",
+    "width": 1200,
+    "height": 900,
+    "bytes": 46944
+  },
+  "sma/bab4/u5-q6-bola-kaca.png": {
+    "url": "https://res.cloudinary.com/h73mx60h/image/upload/v1796218606/legaloo/lesson-illustrations/sma/bab4/u5-q6-bola-kaca.png",
+    "md5": "0df3cf465c2bea1c3351f9a602874b5d",
+    "width": 1200,
+    "height": 900,
+    "bytes": 31160
+  },
+  "sma/bab4/u5-q7-chat-deal.png": {
+    "url": "https://res.cloudinary.com/h73mx60h/image/upload/v1796218606/legaloo/lesson-illustrations/sma/bab4/u5-q7-chat-deal.png",
+    "md5": "79908e21237e23b40f24dcce56c637ae",
+    "width": 1200,
+    "height": 900,
+    "bytes": 37449
+  },
+  "sma/bab5/u2-hak-konsumen.png": {
+    "url": "https://res.cloudinary.com/h73mx60h/image/upload/v1796218607/legaloo/lesson-illustrations/sma/bab5/u2-hak-konsumen.png",
+    "md5": "403619090ef2c01143c57f0c1217fce5",
+    "width": 1200,
+    "height": 800,
+    "bytes": 64585
+  },
+  "sma/bab5/u3-q3-kedaluwarsa.png": {
+    "url": "https://res.cloudinary.com/h73mx60h/image/upload/v1796218607/legaloo/lesson-illustrations/sma/bab5/u3-q3-kedaluwarsa.png",
+    "md5": "eb2acedb504dfed09eceb524d4d72d9f",
+    "width": 1200,
+    "height": 900,
+    "bytes": 51722
+  },
+  "sma/bab5/u5-q5-izin-aplikasi.png": {
+    "url": "https://res.cloudinary.com/h73mx60h/image/upload/v1796218607/legaloo/lesson-illustrations/sma/bab5/u5-q5-izin-aplikasi.png",
+    "md5": "97c094965561010b08cfb6c8707c13b0",
+    "width": 1200,
+    "height": 900,
+    "bytes": 30876
+  },
+  "sma/bab5/u5-q6-unboxing.png": {
+    "url": "https://res.cloudinary.com/h73mx60h/image/upload/v1796218607/legaloo/lesson-illustrations/sma/bab5/u5-q6-unboxing.png",
+    "md5": "41dfffe80ad2898e6b2fef6ca23877c6",
+    "width": 1200,
+    "height": 900,
+    "bytes": 21613
+  },
+  "sma/bab5/u5-q7-iklan.png": {
+    "url": "https://res.cloudinary.com/h73mx60h/image/upload/v1796218608/legaloo/lesson-illustrations/sma/bab5/u5-q7-iklan.png",
+    "md5": "d2dd0e58be5a2db19ba244d202d3ff1d",
+    "width": 1200,
+    "height": 900,
+    "bytes": 59894
+  },
+  "sma/bab6/u2-jenis-kontrak.png": {
+    "url": "https://res.cloudinary.com/h73mx60h/image/upload/v1796218608/legaloo/lesson-illustrations/sma/bab6/u2-jenis-kontrak.png",
+    "md5": "2165d505a8014f1c2ab446a6fc59d66a",
+    "width": 1200,
+    "height": 800,
+    "bytes": 69856
+  },
+  "sma/bab6/u3-q3-kontrak-percobaan.png": {
+    "url": "https://res.cloudinary.com/h73mx60h/image/upload/v1796218609/legaloo/lesson-illustrations/sma/bab6/u3-q3-kontrak-percobaan.png",
+    "md5": "622d3c5150d121486f386ac45d4c1082",
+    "width": 1200,
+    "height": 900,
+    "bytes": 41423
+  },
+  "sma/bab6/u5-q5-slip.png": {
+    "url": "https://res.cloudinary.com/h73mx60h/image/upload/v1796218609/legaloo/lesson-illustrations/sma/bab6/u5-q5-slip.png",
+    "md5": "bd248a72412aae86481494bb30e879db",
+    "width": 1200,
+    "height": 900,
+    "bytes": 48492
+  },
+  "sma/bab6/u5-q6-k3.png": {
+    "url": "https://res.cloudinary.com/h73mx60h/image/upload/v1796218609/legaloo/lesson-illustrations/sma/bab6/u5-q6-k3.png",
+    "md5": "b23996fbaf6806c0bfc0368fdd0ba528",
+    "width": 1200,
+    "height": 900,
+    "bytes": 22699
+  },
+  "sma/bab6/u5-q7-bpjs.png": {
+    "url": "https://res.cloudinary.com/h73mx60h/image/upload/v1796218609/legaloo/lesson-illustrations/sma/bab6/u5-q7-bpjs.png",
+    "md5": "5ea5538ad90fbc74a1d1bfb474cc9192",
+    "width": 1200,
+    "height": 900,
+    "bytes": 36523
+  },
+  "sma/bab7/u2-pdp.png": {
+    "url": "https://res.cloudinary.com/h73mx60h/image/upload/v1796218610/legaloo/lesson-illustrations/sma/bab7/u2-pdp.png",
+    "md5": "083f558f3457bd180fd87b30b1329a1c",
+    "width": 1200,
+    "height": 800,
+    "bytes": 73883
+  },
+  "sma/bab7/u3-q3-apk.png": {
+    "url": "https://res.cloudinary.com/h73mx60h/image/upload/v1796218610/legaloo/lesson-illustrations/sma/bab7/u3-q3-apk.png",
+    "md5": "8614a544b0d4a331b4f29e92260ab554",
+    "width": 1200,
+    "height": 900,
+    "bytes": 29928
+  },
+  "sma/bab7/u5-q5-domain.png": {
+    "url": "https://res.cloudinary.com/h73mx60h/image/upload/v1796218610/legaloo/lesson-illustrations/sma/bab7/u5-q5-domain.png",
+    "md5": "96173fcfe4f4e6b8a883874c9ccf3332",
+    "width": 1200,
+    "height": 900,
+    "bytes": 33822
+  },
+  "sma/bab7/u5-q6-bocor.png": {
+    "url": "https://res.cloudinary.com/h73mx60h/image/upload/v1796218610/legaloo/lesson-illustrations/sma/bab7/u5-q6-bocor.png",
+    "md5": "e105de66c3fc9a1f01bea50d91159cad",
+    "width": 1200,
+    "height": 900,
+    "bytes": 49807
+  },
+  "sma/bab7/u5-q7-grup.png": {
+    "url": "https://res.cloudinary.com/h73mx60h/image/upload/v1796218611/legaloo/lesson-illustrations/sma/bab7/u5-q7-grup.png",
+    "md5": "fb8c68892264543513d48e635b59f9c8",
+    "width": 1200,
+    "height": 900,
+    "bytes": 29486
+  },
+  "sma/bab8/u2-pemilih-pemula.png": {
+    "url": "https://res.cloudinary.com/h73mx60h/image/upload/v1796218611/legaloo/lesson-illustrations/sma/bab8/u2-pemilih-pemula.png",
+    "md5": "b9ecc0fe91c0069fbdfa6b296522e811",
+    "width": 1200,
+    "height": 800,
+    "bytes": 47761
+  },
+  "sma/bab8/u3-q3-tps.png": {
+    "url": "https://res.cloudinary.com/h73mx60h/image/upload/v1796218611/legaloo/lesson-illustrations/sma/bab8/u3-q3-tps.png",
+    "md5": "e7164d54ea7a7354fd7a1f8f1b64ac13",
+    "width": 1200,
+    "height": 900,
+    "bytes": 32404
+  },
+  "sma/bab8/u5-q5-ktp.png": {
+    "url": "https://res.cloudinary.com/h73mx60h/image/upload/v1796218611/legaloo/lesson-illustrations/sma/bab8/u5-q5-ktp.png",
+    "md5": "0170acf4c5771d2b004a85b20bbcaa51",
+    "width": 1200,
+    "height": 900,
+    "bytes": 58759
+  },
+  "sma/bab8/u5-q6-demo-lokasi.png": {
+    "url": "https://res.cloudinary.com/h73mx60h/image/upload/v1796218612/legaloo/lesson-illustrations/sma/bab8/u5-q6-demo-lokasi.png",
+    "md5": "9f27be39bc1d5b508d3ad57844f1a5f0",
+    "width": 1200,
+    "height": 900,
+    "bytes": 35711
+  },
+  "sma/bab8/u5-q7-hoaks-pemilu.png": {
+    "url": "https://res.cloudinary.com/h73mx60h/image/upload/v1796218613/legaloo/lesson-illustrations/sma/bab8/u5-q7-hoaks-pemilu.png",
+    "md5": "9cbf9469ae0fef3df6c77ad76be8dfb4",
+    "width": 1200,
+    "height": 900,
+    "bytes": 44024
+  },
+  "smp/bab1/u2-empat-norma.png": {
+    "url": "https://res.cloudinary.com/h73mx60h/image/upload/v1796218613/legaloo/lesson-illustrations/smp/bab1/u2-empat-norma.png",
+    "md5": "ce37e5acb89a51efe87f90d8cf226ad9",
+    "width": 1200,
+    "height": 800,
+    "bytes": 58966
+  },
+  "smp/bab1/u3-q3-angkot.png": {
+    "url": "https://res.cloudinary.com/h73mx60h/image/upload/v1796218613/legaloo/lesson-illustrations/smp/bab1/u3-q3-angkot.png",
+    "md5": "414ed782c3b277b3d70db1b9db576652",
+    "width": 1200,
+    "height": 900,
+    "bytes": 32203
+  },
+  "smp/bab1/u5-q5-sidang.png": {
+    "url": "https://res.cloudinary.com/h73mx60h/image/upload/v1796218613/legaloo/lesson-illustrations/smp/bab1/u5-q5-sidang.png",
+    "md5": "cc39ff247d01c96453e5e1a283df7dcd",
+    "width": 1200,
+    "height": 900,
+    "bytes": 33336
+  },
+  "smp/bab1/u5-q6-sapa.png": {
+    "url": "https://res.cloudinary.com/h73mx60h/image/upload/v1796218614/legaloo/lesson-illustrations/smp/bab1/u5-q6-sapa.png",
+    "md5": "d5f235c5f8acd5afdfacef9bff89412d",
+    "width": 1200,
+    "height": 900,
+    "bytes": 40168
+  },
+  "smp/bab1/u5-q7-dompet.png": {
+    "url": "https://res.cloudinary.com/h73mx60h/image/upload/v1796218614/legaloo/lesson-illustrations/smp/bab1/u5-q7-dompet.png",
+    "md5": "52515db0dd63bd2ccc6b2b5c55024d32",
+    "width": 1200,
+    "height": 900,
+    "bytes": 23763
+  },
+  "smp/bab2/u2-piramida.png": {
+    "url": "https://res.cloudinary.com/h73mx60h/image/upload/v1796218614/legaloo/lesson-illustrations/smp/bab2/u2-piramida.png",
+    "md5": "59841a0ccde9cdad942c58fc0bc75bc6",
+    "width": 1200,
+    "height": 800,
+    "bytes": 44340
+  },
+  "smp/bab2/u3-q3-piramida-kosong.png": {
+    "url": "https://res.cloudinary.com/h73mx60h/image/upload/v1796218614/legaloo/lesson-illustrations/smp/bab2/u3-q3-piramida-kosong.png",
+    "md5": "4a88a9fdca73791bfd9479d2a0c09e6b",
+    "width": 1200,
+    "height": 900,
+    "bytes": 37173
+  },
+  "smp/bab2/u5-q5-garuda.png": {
+    "url": "https://res.cloudinary.com/h73mx60h/image/upload/v1796218615/legaloo/lesson-illustrations/smp/bab2/u5-q5-garuda.png",
+    "md5": "cdbbe946fc79c58ce098b70a0d4cd4df",
+    "width": 1200,
+    "height": 900,
+    "bytes": 46994
+  },
+  "smp/bab2/u5-q6-dprd.png": {
+    "url": "https://res.cloudinary.com/h73mx60h/image/upload/v1796218615/legaloo/lesson-illustrations/smp/bab2/u5-q6-dprd.png",
+    "md5": "8e45c627b7346336a743272548702de1",
+    "width": 1200,
+    "height": 900,
+    "bytes": 34876
+  },
+  "smp/bab2/u5-q7-mk.png": {
+    "url": "https://res.cloudinary.com/h73mx60h/image/upload/v1796218615/legaloo/lesson-illustrations/smp/bab2/u5-q7-mk.png",
+    "md5": "84eb38db78f99a5609aaa601cc4d86b7",
+    "width": 1200,
+    "height": 900,
+    "bytes": 32311
+  },
+  "smp/bab3/u2-lembaga.png": {
+    "url": "https://res.cloudinary.com/h73mx60h/image/upload/v1796218616/legaloo/lesson-illustrations/smp/bab3/u2-lembaga.png",
+    "md5": "e107cf419dd941c108d7d8621a3c7e23",
+    "width": 1200,
+    "height": 800,
+    "bytes": 59659
+  },
+  "smp/bab3/u3-q3-kursi-roda.png": {
+    "url": "https://res.cloudinary.com/h73mx60h/image/upload/v1796218616/legaloo/lesson-illustrations/smp/bab3/u3-q3-kursi-roda.png",
+    "md5": "d83c88a3fc6c592b4214e11154fca595",
+    "width": 1200,
+    "height": 900,
+    "bytes": 22548
+  },
+  "smp/bab3/u5-q5-pabrik.png": {
+    "url": "https://res.cloudinary.com/h73mx60h/image/upload/v1796218616/legaloo/lesson-illustrations/smp/bab3/u5-q5-pabrik.png",
+    "md5": "5733adabe02e0b1f6f74dd8f133f47d6",
+    "width": 1200,
+    "height": 900,
+    "bytes": 25541
+  },
+  "smp/bab3/u5-q6-ibadah.png": {
+    "url": "https://res.cloudinary.com/h73mx60h/image/upload/v1796218617/legaloo/lesson-illustrations/smp/bab3/u5-q6-ibadah.png",
+    "md5": "8c870b8878604a9b2045bd614fc03b30",
+    "width": 1200,
+    "height": 900,
+    "bytes": 48581
+  },
+  "smp/bab3/u5-q7-poster.png": {
+    "url": "https://res.cloudinary.com/h73mx60h/image/upload/v1796218617/legaloo/lesson-illustrations/smp/bab3/u5-q7-poster.png",
+    "md5": "68f4136b5baef2471090ad8105c9eef6",
+    "width": 1200,
+    "height": 900,
+    "bytes": 54847
+  },
+  "smp/bab4/u2-alur-lapor.png": {
+    "url": "https://res.cloudinary.com/h73mx60h/image/upload/v1796218617/legaloo/lesson-illustrations/smp/bab4/u2-alur-lapor.png",
+    "md5": "7dbb043f17777288f331f44ceab1211e",
+    "width": 1200,
+    "height": 800,
+    "bytes": 43399
+  },
+  "smp/bab4/u3-q3-mos.png": {
+    "url": "https://res.cloudinary.com/h73mx60h/image/upload/v1796218618/legaloo/lesson-illustrations/smp/bab4/u3-q3-mos.png",
+    "md5": "3ff11e45beec0668631f56facc1d4c80",
+    "width": 1200,
+    "height": 900,
+    "bytes": 36942
+  },
+  "smp/bab4/u5-q5-musyawarah.png": {
+    "url": "https://res.cloudinary.com/h73mx60h/image/upload/v1796218618/legaloo/lesson-illustrations/smp/bab4/u5-q5-musyawarah.png",
+    "md5": "aa5712a87a511736017deb66b672a490",
+    "width": 1200,
+    "height": 900,
+    "bytes": 49604
+  },
+  "smp/bab4/u5-q6-berita.png": {
+    "url": "https://res.cloudinary.com/h73mx60h/image/upload/v1796218618/legaloo/lesson-illustrations/smp/bab4/u5-q6-berita.png",
+    "md5": "0398013a52b66b836f22405bbd908f00",
+    "width": 1200,
+    "height": 900,
+    "bytes": 46017
+  },
+  "smp/bab4/u5-q7-poster-tppk.png": {
+    "url": "https://res.cloudinary.com/h73mx60h/image/upload/v1796218618/legaloo/lesson-illustrations/smp/bab4/u5-q7-poster-tppk.png",
+    "md5": "431ceba8e70ce8c0cf0a8002ab144257",
+    "width": 1200,
+    "height": 900,
+    "bytes": 38120
+  },
+  "smp/bab5/u2-cek-hoaks.png": {
+    "url": "https://res.cloudinary.com/h73mx60h/image/upload/v1796218619/legaloo/lesson-illustrations/smp/bab5/u2-cek-hoaks.png",
+    "md5": "22c6d9725897e6c0c1724b1e274ac8dc",
+    "width": 1200,
+    "height": 800,
+    "bytes": 72779
+  },
+  "smp/bab5/u3-q3-libur.png": {
+    "url": "https://res.cloudinary.com/h73mx60h/image/upload/v1796218619/legaloo/lesson-illustrations/smp/bab5/u3-q3-libur.png",
+    "md5": "de39eb54a7e2780fd22985218b4c8493",
+    "width": 1200,
+    "height": 900,
+    "bytes": 34944
+  },
+  "smp/bab5/u5-q5-foto-editan.png": {
+    "url": "https://res.cloudinary.com/h73mx60h/image/upload/v1796218620/legaloo/lesson-illustrations/smp/bab5/u5-q5-foto-editan.png",
+    "md5": "ad4486363bd0b1b14bdba75473914124",
+    "width": 1200,
+    "height": 900,
+    "bytes": 29348
+  },
+  "smp/bab5/u5-q6-ktp.png": {
+    "url": "https://res.cloudinary.com/h73mx60h/image/upload/v1796218620/legaloo/lesson-illustrations/smp/bab5/u5-q6-ktp.png",
+    "md5": "42393e3f8977674595afcdf050eeb371",
+    "width": 1200,
+    "height": 900,
+    "bytes": 71993
+  },
+  "smp/bab5/u5-q7-2fa.png": {
+    "url": "https://res.cloudinary.com/h73mx60h/image/upload/v1796218620/legaloo/lesson-illustrations/smp/bab5/u5-q7-2fa.png",
+    "md5": "8a05b5dac774b56ca9a08433a8b10027",
+    "width": 1200,
+    "height": 900,
+    "bytes": 32140
+  },
+  "smp/bab6/u2-kelengkapan.png": {
+    "url": "https://res.cloudinary.com/h73mx60h/image/upload/v1796218621/legaloo/lesson-illustrations/smp/bab6/u2-kelengkapan.png",
+    "md5": "0b301e2f11f10086ab9e3190a88693f3",
+    "width": 1200,
+    "height": 800,
+    "bytes": 84027
+  },
+  "smp/bab6/u3-q3-bonceng-tiga.png": {
+    "url": "https://res.cloudinary.com/h73mx60h/image/upload/v1796218621/legaloo/lesson-illustrations/smp/bab6/u3-q3-bonceng-tiga.png",
+    "md5": "947796234734989be85c5cbfb392d31c",
+    "width": 1200,
+    "height": 900,
+    "bytes": 29731
+  },
+  "smp/bab6/u5-q5-lampu-siang.png": {
+    "url": "https://res.cloudinary.com/h73mx60h/image/upload/v1796218621/legaloo/lesson-illustrations/smp/bab6/u5-q5-lampu-siang.png",
+    "md5": "857eddbdc77b825da1b1e7cb50e2966b",
+    "width": 1200,
+    "height": 900,
+    "bytes": 39801
+  },
+  "smp/bab6/u5-q6-hp.png": {
+    "url": "https://res.cloudinary.com/h73mx60h/image/upload/v1796218621/legaloo/lesson-illustrations/smp/bab6/u5-q6-hp.png",
+    "md5": "65f1e4a347a39f155609f7df524ec67c",
+    "width": 1200,
+    "height": 900,
+    "bytes": 26691
+  },
+  "smp/bab6/u5-q7-tilang.png": {
+    "url": "https://res.cloudinary.com/h73mx60h/image/upload/v1796218621/legaloo/lesson-illustrations/smp/bab6/u5-q7-tilang.png",
+    "md5": "f3d670ba74f98dac5ab478841f710971",
+    "width": 1200,
+    "height": 900,
+    "bytes": 27811
+  }
+}

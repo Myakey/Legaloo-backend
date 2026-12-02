@@ -221,29 +221,45 @@ class ContentRows:
     cases: list[JudgeCase]
 
 
-async def content() -> ContentRows:
-    """Every course with at least one level (an empty course is a draft that
-    learners never see), with all levels, steps and Judge cases."""
-    visible = select(Level.course_id).distinct()
+async def content(education_level: str | None) -> ContentRows:
+    """The active courses of one jenjang that have at least one level (an empty
+    course is a draft learners never see), with their levels, steps and cases."""
+    ids = (
+        select(Course.id)
+        .where(
+            Course.is_active,
+            Course.education_level == education_level,
+            Course.id.in_(select(Level.course_id).distinct()),
+        )
+        .scalar_subquery()
+    )
     async with db.use(None) as s:
         courses = (
             await s.scalars(
-                select(Course).where(Course.id.in_(visible)).order_by(Course.number)
+                select(Course).where(Course.id.in_(ids)).order_by(Course.number)
             )
         ).all()
         levels = (
-            await s.scalars(select(Level).order_by(Level.course_id, Level.position))
+            await s.scalars(
+                select(Level)
+                .where(Level.course_id.in_(ids))
+                .order_by(Level.course_id, Level.position)
+            )
         ).all()
         steps = (
             await s.scalars(
-                select(LessonStep).order_by(
+                select(LessonStep)
+                .where(LessonStep.course_id.in_(ids))
+                .order_by(
                     LessonStep.course_id, LessonStep.level_position, LessonStep.position
                 )
             )
         ).all()
         cases = (
             await s.scalars(
-                select(JudgeCase).order_by(JudgeCase.course_id, JudgeCase.position)
+                select(JudgeCase)
+                .where(JudgeCase.course_id.in_(ids))
+                .order_by(JudgeCase.course_id, JudgeCase.position)
             )
         ).all()
     return ContentRows(list(courses), list(levels), list(steps), list(cases))

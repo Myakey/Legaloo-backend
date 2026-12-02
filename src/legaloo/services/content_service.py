@@ -2,7 +2,8 @@
 response, so the app can store it and play without a connection.
 
 It holds no per-user state (the app computes locks from its own progress and
-the cached GET /courses). `version` is a hash of the content and doubles as the
+the cached GET /courses), only the user's jenjang. Exam questions come without
+their answers, like GET .../lesson: exams are graded online only. `version` is a hash of the content and doubles as the
 ETag, so an unchanged bundle costs a 304 and no body.
 """
 
@@ -18,10 +19,11 @@ from ..schemas.game import (
     ContentStep,
     JudgeOption,
 )
+from .lesson_service import public_step_content
 
 
-async def bundle() -> ContentBundle:
-    rows = await game_repository.content()
+async def bundle(education_level: str | None) -> ContentBundle:
+    rows = await game_repository.content(education_level)
     courses = []
     for c in rows.courses:
         levels = [
@@ -29,6 +31,7 @@ async def bundle() -> ContentBundle:
                 id=lv.position,
                 type=lv.type,
                 title=lv.title,
+                unit_kind=lv.unit_kind,
                 steps=[
                     ContentStep(
                         position=st.position,
@@ -36,7 +39,9 @@ async def bundle() -> ContentBundle:
                         mode_label=st.mode_label,
                         title=st.title,
                         mascot_message=st.mascot_message,
-                        content=st.content,
+                        content=public_step_content(
+                            st.kind, st.content, lv.unit_kind == "EXAM"
+                        ),
                     )
                     for st in rows.steps
                     if st.course_id == c.id and st.level_position == lv.position
@@ -67,6 +72,9 @@ async def bundle() -> ContentBundle:
                 title=c.title,
                 unit_number=c.unit_number,
                 unit_label=c.unit_label,
+                education_level=c.education_level,
+                objectives=c.objectives,
+                legal_basis=c.legal_basis,
                 levels=levels,
                 judge_cases=cases,
             )

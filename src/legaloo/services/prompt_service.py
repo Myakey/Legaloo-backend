@@ -107,8 +107,9 @@ JUDGE_SCHEMA = {
     "properties": {
         "coveredPoints": {"type": "ARRAY", "items": {"type": "INTEGER"}},
         "feedback": {"type": "STRING"},
+        "safetyConcern": {"type": "BOOLEAN"},
     },
-    "required": ["coveredPoints", "feedback"],
+    "required": ["coveredPoints", "feedback", "safetyConcern"],
 }
 
 _JUDGE_RULES = """\
@@ -123,7 +124,11 @@ _JUDGE_RULES = """\
 - feedback: 1-3 kalimat Bahasa Indonesia yang ramah untuk anak. Puji yang sudah benar,
   lalu sebutkan satu poin penting yang terlewat. Teks biasa, tanpa markdown dan emoji.
 - Kalau alasan anak bukan tentang kasus ini, coveredPoints kosong dan feedback mengajak
-  anak menulis alasan tentang kasusnya."""
+  anak menulis alasan tentang kasusnya.
+- safetyConcern: true kalau di alasannya anak bercerita tentang DIRINYA SENDIRI yang
+  disakiti, dipukul, diancam, dirundung, dalam bahaya, takut di rumah atau di sekolah,
+  atau ingin menyakiti diri sendiri. Cerita tentang tokoh di kasus tidak dihitung.
+  Selain itu false. Kalau ragu, pilih true."""
 
 
 def _as_data(text: str) -> str:

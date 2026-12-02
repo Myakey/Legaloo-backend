@@ -3,9 +3,9 @@
     uv run python scripts/smoke_test.py                       # http://localhost:8000
     uv run python scripts/smoke_test.py https://legaloo-backend.vercel.app
 
-It logs in as the demo account and COMPLETES levels 3 and 4 of course 1, answers
-a Judge case (one real Gemini call, 1 Token Hakim) and syncs offline results, so
-it changes the database. Re-run db/seed.sql (Part 2 is enough) afterwards to
+It logs in as the demo account (SD) and COMPLETES units 3 and 4 of SD bab 3,
+retakes the bab 1 exam, answers a Judge case (one real Gemini call, 1 Token
+Hakim) and syncs offline results, so it changes the database. Re-run db/seed.sql (Part 2 is enough) afterwards to
 reset Budi. Run it right after a fresh seed: the expected numbers assume seeded
 state.
 """
@@ -36,78 +36,127 @@ def main() -> None:
     )
     body = r.json()
     check(
-        "login", r.status_code == 200 and body["user"]["name"] == "Budi Santoso", body
+        "login",
+        r.status_code == 200
+        and body["user"]["name"] == "Budi Santoso"
+        and body["user"]["educationLevel"] == "SD",
+        body,
     )
     if r.status_code != 200:
         sys.exit(f"cannot continue without a token ({len(failures)} failed)")
     auth = {"authorization": f"Bearer {body['token']}"}
 
+    r = c.post(
+        "/auth/register",
+        json={"name": "Tanpa Jenjang", "email": "x@x.id", "password": "rahasia123"},
+    )
+    check(
+        "register needs jenjang",
+        r.status_code == 422 and r.json()["field"] == "educationLevel",
+        r.text,
+    )
+    r = c.put("/me/education-level", headers=auth, json={"educationLevel": "SMA"})
+    check("jenjang immutable 409", r.status_code == 409, r.text)
+
     p = c.get("/me/progress", headers=auth).json()
     check(
         "progress before",
         (p["streakCount"], p["minutesStudied"], p["dailyGoalMinutes"]) == (7, 6, 10)
-        and (p["currentCourseId"], p["currentUnitNumber"]) == (1, 2),
+        and (p["currentCourseId"], p["currentUnitNumber"]) == (103, 3),
         p,
     )
     check(
         "stars and tokens before",
-        (p["totalStars"], p["tokensLeft"], p["tokensMax"]) == (18, 7, 7),
+        (p["totalStars"], p["tokensLeft"], p["tokensMax"]) == (10, 7, 7),
         p,
     )
 
     courses = c.get("/courses", headers=auth).json()
-    c1 = courses[0]
-    states = [lv["state"] for lv in c1["levels"]]
+    by_id = {x["id"]: x for x in courses}
+    check("SD courses only", list(by_id) == [101, 102, 103, 104, 105], list(by_id))
+    c3 = by_id.get(103, {})
+    states = [lv["state"] for lv in c3.get("levels", [])]
     check(
-        "courses",
-        c1["id"] == 1
-        and states[:3] == ["COMPLETED", "COMPLETED", "ACTIVE"]
-        and c1["progress"] == 0.4
-        and c1["isCurrent"] is True,
-        c1,
+        "current chapter",
+        states == ["COMPLETED", "COMPLETED", "ACTIVE", "LOCKED", "LOCKED"]
+        and c3["progress"] == 0.4
+        and c3["isCurrent"] is True
+        and c3["unitLabel"] == "BAB 3"
+        and [lv["unitKind"] for lv in c3["levels"]][::2] == ["INTRO", "QUIZ", "EXAM"],
+        c3,
+    )
+    c1, c2 = by_id.get(101, {}), by_id.get(102, {})
+    check(
+        "finished chapters",
+        (c1.get("stars"), c1.get("maxStars"), c1.get("judgeMaxStars")) == (6, 6, 9)
+        and c1["levels"][4]["examScore"] == 90
+        and (c2["stars"], c2["levels"][4]["examScore"], c2["judgeMaxStars"])
+        == (4, 60, 12)
+        and c1["judgeUnlocked"]
+        and c2["judgeUnlocked"],
+        [c1, c2],
     )
     check(
-        "course stars",
-        [lv["stars"] for lv in c1["levels"]][:3] == [3, 2, 0]
-        and (c1["stars"], c1["maxStars"], c1["judgeUnlocked"]) == (5, 15, False),
-        c1,
-    )
-    c2 = next(x for x in courses if x["id"] == 2)
-    check(
-        "course 2 judge unlocked",
-        (c2["progress"], c2["judgeUnlocked"], c2["judgeMaxStars"]) == (1, True, 9),
-        c2,
+        "later chapter locked",
+        all(lv["state"] == "LOCKED" for lv in by_id.get(104, {}).get("levels", [1])),
+        by_id.get(104),
     )
 
     lb = c.get("/leaderboard", headers=auth).json()
     check(
         "leaderboard before",
-        lb["me"] == {"rank": 6, "displayName": "Budi S.", "totalStars": 18}
+        lb["me"] == {"rank": 6, "displayName": "Budi S.", "totalStars": 10}
         and lb["entries"][4]["displayName"] == "Rina A."
         and "@" not in str(lb),
         lb,
     )
 
-    r = c.get("/courses/1/levels/4/lesson", headers=auth)
+    r = c.get("/courses/103/levels/4/lesson", headers=auth)
     check(
         "locked level 403",
         r.status_code == 403
         and r.json()["detail"] == "Selesaikan level sebelumnya dulu ya!",
         r.text,
     )
+    r = c.get("/courses/104/levels/1/lesson", headers=auth)
+    check(
+        "locked chapter 403",
+        r.status_code == 403 and "ujian bab sebelumnya" in r.json()["detail"],
+        r.text,
+    )
+    r = c.get("/courses/201", headers=auth)
+    check("other jenjang 404", r.status_code == 404, r.text)
 
-    r = c.get("/courses/1/levels/3/lesson", headers=auth)
+    r = c.get("/courses/103/levels/2/lesson", headers=auth)
+    steps = r.json().get("steps", [])
+    url = next(
+        (s["content"].get("imageUrl") for s in steps if s["kind"] == "IMAGE"), ""
+    )
+    check(
+        "illustrated unit",
+        [s["kind"] for s in steps] == ["READ", "IMAGE"]
+        and url.startswith("https://res.cloudinary.com/"),
+        r.text[:300],
+    )
+    img = httpx.get(url, timeout=30) if url else None
+    check(
+        "illustration loads",
+        img is not None and img.status_code == 200 and img.content[:4] == b"\x89PNG",
+        img and img.status_code,
+    )
+
+    r = c.get("/courses/103/levels/3/lesson", headers=auth)
     kinds = [s["kind"] for s in r.json().get("steps", [])]
-    check("lesson 1/3", r.status_code == 200 and "QUIZ" in kinds, r.text)
+    check("quiz unit with DRAG", kinds == ["QUIZ", "DRAG", "QUIZ"], r.text[:300])
 
     r = c.post(
-        "/courses/1/levels/3/complete",
+        "/courses/103/levels/3/complete",
         headers=auth,
-        json={"attempts": 1, "minutesSpent": 4},
+        json={"correctCount": 3, "minutesSpent": 4},
     )
     states = [lv["state"] for lv in r.json()["course"]["levels"]]
     check(
-        "complete 1/3",
+        "complete 103/3",
         r.status_code == 200
         and states[2:4] == ["COMPLETED", "ACTIVE"]
         and r.json()["stars"] == 3,
@@ -116,11 +165,12 @@ def main() -> None:
 
     p = c.get("/me/progress", headers=auth).json()
     check("progress after", (p["minutesStudied"], p["streakCount"]) == (10, 8), p)
-    check("stars after", p["totalStars"] == 21, p)
+    check("stars after", (p["totalStars"], p["currentUnitNumber"]) == (13, 4), p)
 
     lb = c.get("/leaderboard", headers=auth).json()
     check("leaderboard moved up", lb["me"]["rank"] == 5, lb["me"])
 
+    exam_checks(c, auth)
     judge_checks(c, auth)
     offline_checks(c, auth)
 
@@ -153,11 +203,43 @@ def main() -> None:
     sys.exit(1 if failures else 0)
 
 
+def exam_checks(c: httpx.Client, auth: dict[str, str]) -> None:
+    r = c.get("/courses/102/levels/5/lesson", headers=auth)
+    lesson = r.json()
+    check(
+        "exam lesson hides the key",
+        lesson.get("unitKind") == "EXAM"
+        and lesson["exam"]["recordedScore"] == 60
+        and lesson["exam"]["attemptCount"] == 2
+        and len(lesson["steps"]) == 10
+        and '"correct"' not in r.text
+        and "explanation" not in r.text,
+        r.text[:300],
+    )
+    r = c.post(
+        "/courses/101/levels/5/complete", headers=auth, json={"correctCount": 10}
+    )
+    check("exam refused by /complete", r.status_code == 400, r.text)
+    # A retake after passing: counted, but the recorded score and stars stay.
+    r = c.post(
+        "/courses/101/levels/5/exam", headers=auth, json={"answers": [None] * 10}
+    )
+    e = r.json()
+    check(
+        "exam retake changes nothing",
+        r.status_code == 200
+        and (e["score"], e["attemptNumber"], e["recordedScore"]) == (0, 2, 90)
+        and (e["passed"], e["examPassed"], e["bestStars"]) == (False, True, 3)
+        and len(e["review"]) == 10,
+        r.text[:400],
+    )
+
+
 def judge_checks(c: httpx.Client, auth: dict[str, str]) -> None:
-    r = c.get("/courses/1/judge", headers=auth)
+    r = c.get("/courses/104/judge", headers=auth)
     check("judge locked 403", r.status_code == 403, r.text)
 
-    r = c.get("/courses/2/judge", headers=auth)
+    r = c.get("/courses/101/judge", headers=auth)
     cases = r.json().get("cases", [])
     check(
         "judge cases",
@@ -224,11 +306,28 @@ def offline_checks(c: httpx.Client, auth: dict[str, str]) -> None:
     check(
         "content bundle",
         r.status_code == 200
-        and etag == f'"{bundle["version"]}"'
-        and "SPOT" in kinds
-        and sum(len(co["judgeCases"]) for co in bundle["courses"]) == 12
-        and "keyPoints" not in r.text,
+        # Vercel's gzip turns the ETag into its weak form, W/"...".
+        and (etag or "").removeprefix("W/") == f'"{bundle["version"]}"'
+        and {"DRAG", "IMAGE", "CASE"} <= kinds
+        and [co["id"] for co in bundle["courses"]] == [101, 102, 103, 104, 105]
+        and sum(len(co["judgeCases"]) for co in bundle["courses"]) == 11
+        # Judge key points stay server-side (READ steps do have their own keyPoints).
+        and all(
+            "keyPoints" not in jc for co in bundle["courses"] for jc in co["judgeCases"]
+        ),
         r.text[:300],
+    )
+    exam_steps = [
+        st
+        for co in bundle.get("courses", [])
+        for lv in co["levels"]
+        if lv["unitKind"] == "EXAM"
+        for st in lv["steps"]
+    ]
+    check(
+        "content exams without key",
+        len(exam_steps) == 50 and all("correct" not in str(st) for st in exam_steps),
+        len(exam_steps),
     )
     r = c.get("/content", headers={**auth, "if-none-match": etag or ""})
     check("content 304 when unchanged", r.status_code == 304, r.status_code)
@@ -237,20 +336,21 @@ def offline_checks(c: httpx.Client, auth: dict[str, str]) -> None:
         "type": "LEVEL_COMPLETE",
         "clientId": str(uuid.uuid4()),
         "playedAt": "2026-01-01T09:00:00+07:00",  # old: completes, minutes dropped
-        "courseId": 1,
+        "courseId": 103,
         "levelId": 4,
-        "attempts": 2,
         "minutesSpent": 5,
     }
-    locked = {**level4, "clientId": str(uuid.uuid4()), "courseId": 3, "levelId": 3}
+    locked = {**level4, "clientId": str(uuid.uuid4()), "courseId": 104, "levelId": 1}
+    exam = {**level4, "clientId": str(uuid.uuid4()), "courseId": 101, "levelId": 5}
     before = c.get("/me/progress", headers=auth).json()["minutesStudied"]
-    r = c.post("/sync", headers=auth, json={"events": [level4, locked]})
+    r = c.post("/sync", headers=auth, json={"events": [level4, locked, exam]})
     res = r.json().get("results", [])
     check(
         "sync applied + rejected",
         r.status_code == 200
-        and [x["status"] for x in res] == ["APPLIED", "REJECTED"]
-        and res[0]["stars"] == 2
+        and [x["status"] for x in res] == ["APPLIED", "REJECTED", "REJECTED"]
+        and res[0]["stars"] == 0  # unit 4 gives no stars
+        and "koneksi" in (res[2]["detail"] or "")
         and r.json()["progress"]["minutesStudied"] == before,
         r.text[:400],
     )
@@ -263,7 +363,7 @@ def offline_checks(c: httpx.Client, auth: dict[str, str]) -> None:
 
     body = {"attempts": 1, "minutesSpent": 1, "clientId": str(uuid.uuid4())}
     for _ in range(2):
-        r = c.post("/courses/1/levels/1/complete", headers=auth, json=body)
+        r = c.post("/courses/101/levels/1/complete", headers=auth, json=body)
     check(
         "complete retry with clientId counts once",
         r.status_code == 200 and r.json()["progress"]["minutesStudied"] == before + 1,

@@ -2,7 +2,8 @@
 
 Invariants kept here (the app depends on them):
 - levels.position is 1..n with no gaps within a course (it is the app's LevelNode.id),
-- courses.number is 1..n with no gaps (display order),
+- courses.number is 1..n with no gaps among the active courses of one jenjang
+  (display and unlock order); archived courses keep their old number,
 - a level's steps are 1..n and are always replaced as a whole.
 
 Renumbering moves rows out of the way (+OFFSET) before writing the final values,
@@ -14,7 +15,7 @@ the same course are serialized instead of corrupting the numbering.
 """
 
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 from sqlalchemy import delete, func, insert, select, update
@@ -41,6 +42,7 @@ class LevelRow:
     type: str
     title: str
     step_count: int
+    unit_kind: str | None = None
 
 
 @dataclass(frozen=True)
@@ -51,6 +53,13 @@ class CourseRow:
     unit_number: int
     unit_label: str
     levels: list[LevelRow]
+    education_level: str | None = None
+    is_active: bool = True
+    objectives: list[str] = field(default_factory=list)
+    legal_basis: list[str] = field(default_factory=list)
+
+
+_LEVEL_ORDER = {"SD": 0, "SMP": 1, "SMA": 2}
 
 
 # ------------------------------------------------------------------------ reads
@@ -66,11 +75,11 @@ async def _levels(s: AsyncSession, course_id: int) -> list[LevelRow]:
         .scalar_subquery()
     )
     rows = await s.execute(
-        select(Level.position, Level.type, Level.title, step_count)
+        select(Level.position, Level.type, Level.title, step_count, Level.unit_kind)
         .where(Level.course_id == course_id)
         .order_by(Level.position)
     )
-    return [LevelRow(p, t, title, n) for p, t, title, n in rows]
+    return [LevelRow(p, t, title, n, uk) for p, t, title, n, uk in rows]
 
 
 async def _course(s: AsyncSession, course_id: int) -> CourseRow | None:
@@ -78,14 +87,33 @@ async def _course(s: AsyncSession, course_id: int) -> CourseRow | None:
     if c is None:
         return None
     return CourseRow(
-        c.id, c.number, c.title, c.unit_number, c.unit_label, await _levels(s, c.id)
+        c.id,
+        c.number,
+        c.title,
+        c.unit_number,
+        c.unit_label,
+        await _levels(s, c.id),
+        c.education_level,
+        c.is_active,
+        list(c.objectives or []),
+        list(c.legal_basis or []),
     )
 
 
 async def list_courses() -> list[CourseRow]:
+    """SD, SMP, SMA, then old courses without a jenjang; active first, by number."""
     async with db.use(None) as s:
-        ids = (await s.scalars(select(Course.id).order_by(Course.number))).all()
-        return [c for i in ids if (c := await _course(s, i)) is not None]
+        ids = (await s.scalars(select(Course.id))).all()
+        rows = [c for i in ids if (c := await _course(s, i)) is not None]
+    return sorted(
+        rows,
+        key=lambda c: (
+            _LEVEL_ORDER.get(c.education_level or "", 3),
+            not c.is_active,
+            c.number,
+            c.id,
+        ),
+    )
 
 
 async def get_course(
@@ -143,8 +171,30 @@ async def _renumber_levels(
         )
 
 
+def _group(level: str | None):  # type: ignore[no-untyped-def]
+    """Active courses of one jenjang (None = old courses without one)."""
+    same = (
+        Course.education_level.is_(None)
+        if level is None
+        else Course.education_level == level
+    )
+    return [Course.is_active, same]
+
+
+async def _active_ids(s: AsyncSession, level: str | None) -> list[int]:
+    stmt = select(Course.id).where(*_group(level)).order_by(Course.number, Course.id)
+    return list((await s.scalars(stmt)).all())
+
+
 async def _renumber_courses(s: AsyncSession, ordered_ids: Sequence[int]) -> None:
-    await s.execute(update(Course).values(number=Course.number + _OFFSET))
+    """Number these courses 1..n in this order (one jenjang's active courses)."""
+    if not ordered_ids:
+        return
+    await s.execute(
+        update(Course)
+        .where(Course.id.in_(ordered_ids))
+        .values(number=Course.number + _OFFSET)
+    )
     for number, cid in enumerate(ordered_ids, start=1):
         await s.execute(update(Course).where(Course.id == cid).values(number=number))
 
@@ -180,14 +230,19 @@ async def _write_steps(
 
 
 async def create_course(
-    title: str, unit_number: int, unit_label: str | None
+    title: str,
+    unit_number: int,
+    unit_label: str | None,
+    education_level: str,
+    objectives: list[str],
+    legal_basis: list[str],
 ) -> CourseRow:
     async with db.transaction() as s:
         # Serialize course creation so two admins can't pick the same id/number.
         await s.execute(select(func.pg_advisory_xact_lock(4_242_001)))
         next_id = (await s.scalar(select(func.coalesce(func.max(Course.id), 0)))) + 1
-        number = (await s.scalar(select(func.coalesce(func.max(Course.number), 0)))) + 1
-        label = unit_label or f"KURSUS {number}, UNIT {unit_number}"
+        number = len(await _active_ids(s, education_level)) + 1
+        label = unit_label or f"BAB {number}"
         s.add(
             Course(
                 id=next_id,
@@ -195,6 +250,10 @@ async def create_course(
                 title=title,
                 unit_number=unit_number,
                 unit_label=label,
+                education_level=education_level,
+                is_active=True,
+                objectives=objectives,
+                legal_basis=legal_basis,
             )
         )
         await s.flush()
@@ -202,13 +261,23 @@ async def create_course(
 
 
 async def update_course(course_id: int, values: dict[str, Any]) -> CourseRow | None:
+    """`is_active` archives or restores: a restored course goes last in its
+    jenjang, and an archived one closes the gap it leaves."""
     async with db.transaction() as s:
-        if not await lock_course(s, course_id):
+        await s.execute(select(func.pg_advisory_xact_lock(4_242_001)))
+        c = await s.get(Course, course_id, with_for_update=True)
+        if c is None:
             return None
+        level, was_active = c.education_level, c.is_active
+        if values.get("is_active") is True and not was_active:
+            values["number"] = len(await _active_ids(s, level)) + 1
         if values:
             await s.execute(
                 update(Course).where(Course.id == course_id).values(**values)
             )
+        if values.get("is_active") is False and was_active:
+            await _renumber_courses(s, await _active_ids(s, level))
+        s.expire_all()
         return await _course(s, course_id)
 
 
@@ -216,21 +285,29 @@ async def delete_course(course_id: int) -> bool:
     """Deletes the course, its levels, steps and every learner's completions in it."""
     async with db.transaction() as s:
         await s.execute(select(func.pg_advisory_xact_lock(4_242_001)))
+        level = await s.scalar(
+            select(Course.education_level).where(Course.id == course_id)
+        )
         result = await s.execute(delete(Course).where(Course.id == course_id))
         if not result.rowcount:
             return False
-        remaining = (await s.scalars(select(Course.id).order_by(Course.number))).all()
-        await _renumber_courses(s, remaining)
+        await _renumber_courses(s, await _active_ids(s, level))
         return True
 
 
 async def reorder_courses(ordered_ids: Sequence[int]) -> list[int] | None:
-    """Returns the current ids if `ordered_ids` isn't a permutation of them."""
+    """`ordered_ids` must be every active course of one jenjang. Returns the
+    expected ids when they aren't."""
     async with db.transaction() as s:
         await s.execute(select(func.pg_advisory_xact_lock(4_242_001)))
-        current = (await s.scalars(select(Course.id))).all()
+        if not ordered_ids:
+            return []
+        first = await s.get(Course, ordered_ids[0])
+        if first is None:
+            return []
+        current = await _active_ids(s, first.education_level)
         if sorted(current) != sorted(ordered_ids):
-            return list(current)
+            return current
         await _renumber_courses(s, ordered_ids)
         return None
 
@@ -245,11 +322,20 @@ async def create_level(
     type_: str,
     title: str,
     steps: Sequence[StepData],
+    unit_kind: str | None = None,
 ) -> None:
     """Call inside a transaction after lock_course; `position` is already clamped."""
     existing = [lv.position for lv in await _levels(s, course_id)]
     await _renumber_levels(s, course_id, {p: p + 1 for p in existing if p >= position})
-    s.add(Level(course_id=course_id, position=position, type=type_, title=title))
+    s.add(
+        Level(
+            course_id=course_id,
+            position=position,
+            type=type_,
+            title=title,
+            unit_kind=unit_kind,
+        )
+    )
     await s.flush()
     await _write_steps(s, course_id, position, steps)
 

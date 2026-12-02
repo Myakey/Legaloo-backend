@@ -17,10 +17,18 @@ MSG_UNAUTHORIZED = "Sesi berakhir, silakan masuk lagi"
 MSG_COURSE_NOT_FOUND = "Kursus tidak ditemukan"
 MSG_LEVEL_NOT_FOUND = "Level tidak ditemukan"
 MSG_LEVEL_LOCKED = "Selesaikan level sebelumnya dulu ya!"
+MSG_CHAPTER_LOCKED = "Raih nilai minimal 70 di ujian bab sebelumnya dulu ya!"
 MSG_INVALID_DATA = "Data yang dikirim tidak valid"
 MSG_ADMIN_ONLY = "Halaman ini khusus admin"
 MSG_NOT_FOUND = "Halaman tidak ditemukan"
 MSG_SERVER_ERROR = "Terjadi kesalahan pada server, coba lagi nanti"
+MSG_PICK_LEVEL = "Pilih jenjang pendidikan"
+MSG_LEVEL_ALREADY_SET = "Jenjang pendidikan sudah dipilih dan tidak dapat diubah"
+MSG_NEED_LEVEL = "Pilih jenjang pendidikanmu dulu ya"
+MSG_EXAM_USE_ENDPOINT = "Ujian dinilai lewat tombol KUMPULKAN, bukan di sini"
+MSG_NOT_AN_EXAM = "Level ini bukan ujian"
+MSG_EXAM_ANSWER_COUNT = "Jumlah jawaban harus sama dengan jumlah soal"
+MSG_EXAM_OFFLINE = "Ujian butuh koneksi internet, jadi tidak bisa disinkronkan"
 MSG_NO_TOKENS = (
     "Token Hakim kamu habis untuk hari ini. Kamu masih bisa main tanpa penilaian "
     "alasan, atau kembali besok!"
@@ -41,6 +49,7 @@ _BLANK_FIELD_MESSAGES = {
     "name": "Nama wajib diisi",
     "email": "Email wajib diisi",
     "password": "Kata sandi wajib diisi",
+    "educationLevel": "Pilih jenjang pendidikan",
 }
 
 

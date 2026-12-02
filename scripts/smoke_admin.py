@@ -6,6 +6,11 @@ Creates a temporary course "SMOKE TEST", exercises create / insert / reorder /
 edit / delete (including that a learner's completion follows its level when
 levels are renumbered), and deletes the course again at the end, even on failure.
 The account must already be an admin (scripts/make_admin.py).
+
+The test course is made in the admin's own jenjang and briefly moved to the
+front (chapters unlock in order, so only bab 1 is open to a fresh learner). An
+admin without a jenjang gets SMA, permanently (it can't change), which keeps the
+test course away from the SD demo accounts.
 """
 
 import sys
@@ -54,18 +59,37 @@ def main() -> None:
     if r.status_code != 200:
         sys.exit(f"login failed: {r.text}")
     c.headers["authorization"] = f"Bearer {r.json()['token']}"
-    if c.get("/me").json().get("role") != "ADMIN":
+    me = c.get("/me").json()
+    if me.get("role") != "ADMIN":
         sys.exit("this account is not an admin; run scripts/make_admin.py first")
+    level = me.get("educationLevel")
+    if level is None:
+        level = "SMA"
+        c.put("/me/education-level", json={"educationLevel": level})
+        print(f"(admin had no jenjang; set to {level})")
 
-    r = c.post("/admin/courses", json={"title": "SMOKE TEST", "unitNumber": 1})
+    def chapters() -> list[dict]:
+        return [
+            x
+            for x in c.get("/admin/courses").json()
+            if x["educationLevel"] == level and x["isActive"]
+        ]
+
+    before = [x["id"] for x in chapters()]
+    r = c.post(
+        "/admin/courses",
+        json={"title": "SMOKE TEST", "unitNumber": 1, "educationLevel": level},
+    )
     check("create course", r.status_code == 201, r.text)
     course = r.json()
     cid = course["id"]
     try:
         check("new course hidden", course["visibleToLearners"] is False, course)
-        check("auto unit label", course["unitLabel"].startswith("KURSUS "), course)
-        n_courses = len(c.get("/admin/courses").json())
-        check("numbered last", course["number"] == n_courses, course)
+        check("auto unit label", course["unitLabel"].startswith("BAB "), course)
+        check("numbered last in jenjang", course["number"] == len(before) + 1, course)
+        r = c.put("/admin/courses/order", json={"courseIds": [cid, *before]})
+        first = next((x for x in r.json() if x["id"] == cid), {})
+        check("moved to the front", first.get("number") == 1, r.text[:300])
 
         for t in ("A", "B", "C"):
             r = c.post(f"/admin/courses/{cid}/levels", json=lesson(t))
@@ -156,11 +180,12 @@ def main() -> None:
     finally:
         r = c.delete(f"/admin/courses/{cid}")
         check("delete course", r.status_code == 204, r.text)
-        numbers = [x["number"] for x in c.get("/admin/courses").json()]
+        after = chapters()
         check(
-            "course numbers compact",
-            numbers == list(range(1, len(numbers) + 1)),
-            numbers,
+            "jenjang numbers compact and order restored",
+            [x["number"] for x in after] == list(range(1, len(after) + 1))
+            and [x["id"] for x in after] == before,
+            after,
         )
 
     print(f"\n{len(failures)} failed" if failures else "\nall passed")

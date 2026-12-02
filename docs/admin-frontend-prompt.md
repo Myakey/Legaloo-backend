@@ -1,5 +1,7 @@
 # Prompt: build the Legaloo admin website (Next.js)
 
+> **Note (2026-12-02):** the admin website was built as the static page `/admin-ui` instead, and the API has since gained jenjang (`educationLevel` on courses, ordering per jenjang, archive via `isActive`), `objectives`/`legalBasis`, `unitKind` on levels, and the step kinds IMAGE, CASE and DRAG. This prompt predates those; the current admin contract is in `CLAUDE.md` ("Admin contract") and `GET /admin/meta`.
+
 > **Status:** the admin website now ships with the backend as a static page at `/admin-ui`
 > (`src/legaloo/static/admin.html`). This brief is kept as the API reference and for a future
 > Next.js rewrite. One addition since it was written: `PUT .../steps` accepts an optional `type`

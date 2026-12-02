@@ -88,7 +88,10 @@ async def update_level(course_id: int, position: int, req: LevelUpdate) -> Admin
 
 @router.put("/courses/{course_id}/levels/{position}/steps")
 async def replace_steps(course_id: int, position: int, req: StepsReplace) -> AdminLevel:
-    return await admin_service.replace_steps(course_id, position, req.steps, req.type)
+    unit_kind = req.unit_kind if "unit_kind" in req.model_fields_set else ...
+    return await admin_service.replace_steps(
+        course_id, position, req.steps, req.type, unit_kind
+    )
 
 
 @router.delete("/courses/{course_id}/levels/{position}")

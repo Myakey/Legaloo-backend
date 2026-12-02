@@ -9,7 +9,12 @@ UNAUTHORIZED = {"detail": "Sesi berakhir, silakan masuk lagi", "field": None}
 
 
 def _register(client: TestClient, **overrides: object):
-    body = {"name": "Andi Wijaya", "email": "andi@legaloo.id", "password": "rahasia123"}
+    body = {
+        "name": "Andi Wijaya",
+        "email": "andi@legaloo.id",
+        "password": "rahasia123",
+        "educationLevel": "SMP",
+    }
     body.update(overrides)
     return client.post("/auth/register", json=body)
 
@@ -30,6 +35,7 @@ def test_register_happy_path(client: TestClient, fake_db: FakeDB) -> None:
         "id": stored.id,
         "name": "Andi Wijaya",
         "email": "andi@legaloo.id",
+        "educationLevel": "SMP",
         "dailyGoalMinutes": 10,
         "role": "LEARNER",
     }
@@ -88,6 +94,7 @@ def test_login_happy_path(client: TestClient, fake_db: FakeDB) -> None:
         "id": BUDI_ID,
         "name": "Budi Santoso",
         "email": "budi@legaloo.id",
+        "educationLevel": "SD",
     }
     claims = jwt.decode(
         body["token"], "test-secret-test-secret-test-secret-123", algorithms=["HS256"]

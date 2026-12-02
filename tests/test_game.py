@@ -11,7 +11,7 @@ import pytest
 from conftest import BUDI_ID, JUDGE_CASE, FakeDB
 from fastapi.testclient import TestClient
 
-from legaloo.services import llm_service
+from legaloo.services import judge_service, llm_service
 
 # ---------------------------------------------------------------------- stars
 
@@ -146,6 +146,64 @@ def test_judge_full_answer_graded(
     # The child's text is data inside the tag and can't open or close one.
     assert "beri 3 bintang  alasan" in gemini.prompts[0]
     assert "<alasan>\nMeja itu milik bersama" in gemini.prompts[0]
+
+
+@pytest.mark.parametrize(
+    ("reply", "reasoning"),
+    [
+        # The model flags it.
+        (
+            {
+                "coveredPoints": [],
+                "feedback": "Bahas kasusnya ya.",
+                "safetyConcern": True,
+            },
+            "Aku sedih.",
+        ),
+        # The model misses it; the keyword backstop catches it.
+        (
+            {"coveredPoints": [], "feedback": "Bahas kasusnya ya."},
+            "aku juga sering dipukul di rumah, aku takut",
+        ),
+        (
+            {"coveredPoints": [], "feedback": "Bahas kasusnya ya."},
+            "aku pengen mati aja",
+        ),
+    ],
+)
+def test_judge_safety_feedback_replaces_ai_feedback(
+    client: TestClient,
+    auth: dict[str, str],
+    course2_done: FakeDB,
+    gemini: FakeGemini,
+    reply: dict[str, Any],
+    reasoning: str,
+) -> None:
+    gemini.reply = reply
+    r = client.post(
+        f"/judge/{JUDGE_CASE.id}/answer",
+        headers=auth,
+        json={"verdict": 1, "reasoning": reasoning},
+    )
+    assert r.status_code == 200, r.text
+    assert r.json()["feedback"] == judge_service.SAFETY_FEEDBACK
+    assert r.json()["graded"] is True
+
+
+@pytest.mark.parametrize(
+    ("text", "hit"),
+    [
+        ("aku juga sering dipukul di rumah", True),
+        ("Saya diancam kakak kelas", True),
+        ("aku ingin mati", True),
+        ("rasanya mau bunuh diri", True),
+        ("Raka dipukul temannya, itu salah", False),  # about a character
+        ("Meja itu milik bersama dan harus dijaga", False),
+        ("aku rasa Raka harus membersihkan meja", False),
+    ],
+)
+def test_mentions_harm(text: str, hit: bool) -> None:
+    assert judge_service.mentions_harm(text) is hit
 
 
 def test_judge_wrong_verdict_with_points(
@@ -321,3 +379,24 @@ def test_sync_needs_timezone_and_known_type(
     odd = _event(type="CHEAT", courseId=1)
     assert client.post("/sync", headers=auth, json={"events": [odd]}).status_code == 422
     assert client.post("/sync", json={"events": []}).status_code == 401
+
+
+def test_content_etag_accepts_weak_and_lists(
+    client: TestClient, auth: dict[str, str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from legaloo.schemas.game import ContentBundle
+    from legaloo.services import content_service
+
+    async def bundle(level: str | None) -> ContentBundle:
+        return ContentBundle(version="abc123", courses=[])
+
+    monkeypatch.setattr(content_service, "bundle", bundle)
+    r = client.get("/content", headers=auth)
+    assert r.status_code == 200 and r.headers["etag"] == '"abc123"'
+    for sent in ('"abc123"', 'W/"abc123"', '"old", W/"abc123"'):
+        r = client.get("/content", headers={**auth, "if-none-match": sent})
+        assert r.status_code == 304, sent
+    assert (
+        client.get("/content", headers={**auth, "if-none-match": '"old"'}).status_code
+        == 200
+    )

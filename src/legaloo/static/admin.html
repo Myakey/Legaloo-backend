@@ -117,6 +117,17 @@
   .mascot .say { background: #f1f4f2; border-radius: 14px 14px 14px 4px; padding: .45rem .7rem; font-size: .88rem; }
   .phone-nav { display: flex; justify-content: center; gap: .75rem; align-items: center; margin-top: .75rem; }
   .empty { color: #9aa5b1; font-style: italic; }
+  .badge.arch { background: #eef1f4; color: var(--muted); }
+  .badge.lvl { background: #e8efff; color: #2f5bd3; }
+  .pv-img { display: block; width: 100%; aspect-ratio: 3 / 2; object-fit: cover; border-radius: 10px; background: #f1f4f2; margin: .35rem 0; }
+  .keybox { background: var(--amber-soft); border-radius: 12px; padding: .55rem .75rem; font-size: .88rem; margin-bottom: .7rem; }
+  .keybox ul, .casebox ol { margin: .25rem 0 0; padding-left: 1.2rem; }
+  .casebox { border: 1px solid var(--line); border-radius: 12px; padding: .55rem .75rem; font-size: .9rem; margin-bottom: .6rem; }
+  .casebox.solution { background: var(--green-soft); border-color: #bfe3cc; }
+  .scene { position: relative; aspect-ratio: 16 / 10; background: linear-gradient(#dfeefa 0 38%, #8a96a3 38% 80%, #cfe8d4 80%); border-radius: 12px; margin: .5rem 0; overflow: hidden; }
+  .zone { position: absolute; border: 2px dashed var(--red); background: rgba(214,69,69,.12); font-size: .7rem; font-weight: 700; color: #fff; display: grid; place-items: center; cursor: pointer; text-shadow: 0 1px 2px #0008; }
+  .zone.ok { border-color: var(--green); background: rgba(46,158,91,.25); }
+  .who-dot { position: absolute; transform: translate(-50%, -100%); background: #2f5bd3; color: #fff; font-size: .7rem; font-weight: 800; padding: .1rem .4rem; border-radius: 999px; }
 
   #toast { position: fixed; left: 50%; bottom: 1.5rem; transform: translateX(-50%); background: #1f2933; color: #fff; padding: .7rem 1.1rem; border-radius: 12px; font-weight: 600; z-index: 50; max-width: 90vw; display: none; }
   #toast.err { background: var(--red); }
@@ -307,58 +318,74 @@ function renderLogin(msg) {
 }
 
 // ---------------------------------------------------------------- course list
+const LEVEL_NAMES = { SD: "Sekolah Dasar", SMP: "Sekolah Menengah Pertama", SMA: "Sekolah Menengah Atas/Kejuruan" };
+const lines = (v) => v.split("\n").map((x) => x.trim()).filter(Boolean);
+
+function statusBadge(c) {
+  if (!c.isActive) return h("span", { class: "badge arch" }, "Arsip");
+  return c.visibleToLearners ? h("span", { class: "badge live" }, "Tampil") : h("span", { class: "badge draft" }, "Draf (belum tampil)");
+}
+
 async function renderCourses() {
   loading();
   let courses;
   try { courses = await api("GET", "/admin/courses"); } catch (e) { return showLoadError(e); }
 
-  async function move(i, d) {
-    const ids = courses.map((c) => c.id);
+  // One table per jenjang: chapters are numbered and unlocked in order within a jenjang.
+  const groups = meta.educationLevels.map((lv) => ({
+    title: lv + " — " + (LEVEL_NAMES[lv] || lv), movable: true,
+    list: courses.filter((c) => c.educationLevel === lv && c.isActive) }));
+  groups.push({ title: "Arsip dan materi lama (tidak tampil di aplikasi)", movable: false,
+    list: courses.filter((c) => !c.isActive || !c.educationLevel) });
+
+  async function move(list, i, d) {
+    const ids = list.map((c) => c.id);
     [ids[i], ids[i + d]] = [ids[i + d], ids[i]];
     try {
       await api("PUT", "/admin/courses/order", { courseIds: ids });
-      flashNotice("Urutan kursus disimpan. Nomor kursus di aplikasi ikut berubah.");
+      flashNotice("Urutan bab disimpan. Nomor bab dan urutan terbukanya di aplikasi ikut berubah.");
     } catch (e) { toast(e.message, true); }
     renderCourses();
   }
 
-  const rows = courses.map((c, i) => h("tr", {},
-    h("td", { class: "num" }, c.number),
-    h("td", {}, h("a", { href: "#/courses/" + c.id }, h("strong", {}, c.title))),
-    h("td", { class: "muted" }, c.unitLabel),
-    h("td", {}, c.levelCount + " level"),
-    h("td", {}, c.visibleToLearners ? h("span", { class: "badge live" }, "Tampil") : h("span", { class: "badge draft" }, "Draf (belum tampil)")),
-    h("td", { style: "white-space:nowrap;text-align:right" },
-      h("button", { class: "btn icon", title: "Naikkan", "aria-label": "Naikkan " + c.title, disabled: i === 0, onclick: () => move(i, -1) }, "↑"), " ",
-      h("button", { class: "btn icon", title: "Turunkan", "aria-label": "Turunkan " + c.title, disabled: i === courses.length - 1, onclick: () => move(i, 1) }, "↓"), " ",
-      h("a", { class: "btn", href: "#/courses/" + c.id, style: "text-decoration:none" }, "Buka"))));
+  const table = (g) => g.list.length ? h("table", {},
+    h("thead", {}, h("tr", {}, h("th", {}, "No"), h("th", {}, "Judul"), h("th", {}, "Label"), h("th", {}, "Level"), h("th", {}, "Status"), h("th", {}))),
+    h("tbody", {}, g.list.map((c, i) => h("tr", {},
+      h("td", { class: "num" }, g.movable ? c.number : "–"),
+      h("td", {}, h("a", { href: "#/courses/" + c.id }, h("strong", {}, c.title))),
+      h("td", { class: "muted" }, c.unitLabel),
+      h("td", {}, c.levelCount + " level"),
+      h("td", {}, statusBadge(c)),
+      h("td", { style: "white-space:nowrap;text-align:right" },
+        g.movable ? [
+          h("button", { class: "btn icon", title: "Naikkan", "aria-label": "Naikkan " + c.title, disabled: i === 0, onclick: () => move(g.list, i, -1) }, "↑"), " ",
+          h("button", { class: "btn icon", title: "Turunkan", "aria-label": "Turunkan " + c.title, disabled: i === g.list.length - 1, onclick: () => move(g.list, i, 1) }, "↓"), " "] : null,
+        h("a", { class: "btn", href: "#/courses/" + c.id, style: "text-decoration:none" }, "Buka")))))) : h("p", { class: "muted" }, "Belum ada kursus.");
 
   // New course form
   const title = h("input", { type: "text", maxlength: 120 });
-  const unit = h("input", { type: "number", min: 1, max: 99, value: "1" });
-  const label = h("input", { type: "text", placeholder: "Otomatis: KURSUS n, UNIT m", maxlength: 60 });
+  const level = h("select", {}, h("option", { value: "" }, "Pilih jenjang…"), meta.educationLevels.map((lv) => h("option", { value: lv }, lv + " — " + (LEVEL_NAMES[lv] || lv))));
+  const label = h("input", { type: "text", placeholder: "Otomatis: BAB n", maxlength: 60 });
   const form = h("form", { "data-form": "new-course", onsubmit: async (e) => {
     e.preventDefault();
     clearErrors(form);
     try {
-      const c = await api("POST", "/admin/courses", { title: title.value, unitNumber: +unit.value, unitLabel: label.value.trim() || null });
-      flashNotice("Kursus dibuat. Kursus ini masih draf sampai punya level pertama.");
+      const c = await api("POST", "/admin/courses", { title: title.value, educationLevel: level.value, unitNumber: 1, unitLabel: label.value.trim() || null });
+      flashNotice("Bab dibuat di akhir jenjang " + c.educationLevel + ". Bab ini masih draf sampai punya level pertama.");
       go("#/courses/" + c.id);
     } catch (e2) { showError(e2, form); }
   } },
     h("div", { class: "row", style: "align-items:flex-end" },
-      h("label", { class: "f grow", "data-field": "title" }, "Judul kursus", title),
-      h("label", { class: "f", style: "width:9rem", "data-field": "unitNumber" }, "Nomor unit", unit),
-      h("label", { class: "f grow", "data-field": "unitLabel" }, "Label unit ", h("span", { class: "hint" }, "(opsional)"), label)),
-    h("button", { class: "btn primary", type: "submit" }, "Buat kursus"));
+      h("label", { class: "f grow", "data-field": "title" }, "Judul bab", title),
+      h("label", { class: "f", style: "width:16rem", "data-field": "educationLevel" }, "Jenjang ", h("span", { class: "hint" }, "(tidak bisa diubah)"), level),
+      h("label", { class: "f grow", "data-field": "unitLabel" }, "Label ", h("span", { class: "hint" }, "(opsional)"), label)),
+    h("button", { class: "btn primary", type: "submit" }, "Buat bab"));
 
   shell([{ text: "Kursus" }],
-    h("div", { class: "row", style: "margin-bottom:1rem" }, h("h1", { class: "grow", style: "margin:0" }, "Kursus")),
-    h("div", { class: "card" },
-      courses.length ? h("table", {},
-        h("thead", {}, h("tr", {}, h("th", {}, "No"), h("th", {}, "Judul"), h("th", {}, "Unit"), h("th", {}, "Level"), h("th", {}, "Status"), h("th", {}))),
-        h("tbody", {}, rows)) : h("p", { class: "muted" }, "Belum ada kursus.")),
-    h("details", { class: "card" }, h("summary", { style: "cursor:pointer;font-weight:700" }, "+ Kursus baru"), h("div", { style: "margin-top:1rem" }, form)));
+    h("div", { class: "row", style: "margin-bottom:1rem" }, h("h1", { class: "grow", style: "margin:0" }, "Kursus per jenjang")),
+    h("p", { class: "muted small" }, meta.rules.jenjang),
+    groups.map((g) => h("div", { class: "card" }, h("h2", {}, g.title), table(g))),
+    h("details", { class: "card" }, h("summary", { style: "cursor:pointer;font-weight:700" }, "+ Bab baru"), h("div", { style: "margin-top:1rem" }, form)));
 }
 
 // ---------------------------------------------------------------- course page
@@ -368,22 +395,37 @@ async function renderCourse(id) {
   try { c = await api("GET", "/admin/courses/" + id); } catch (e) { return showLoadError(e); }
 
   const title = h("input", { type: "text", value: c.title, maxlength: 120 });
-  const unit = h("input", { type: "number", min: 1, max: 99, value: String(c.unitNumber) });
   const label = h("input", { type: "text", value: c.unitLabel, maxlength: 60 });
+  const objectives = h("textarea", { rows: 3, value: c.objectives.join("\n") });
+  const legal = h("textarea", { rows: 3, value: c.legalBasis.join("\n") });
   const form = h("form", { onsubmit: async (e) => {
     e.preventDefault();
     clearErrors(form);
     try {
-      await api("PATCH", "/admin/courses/" + id, { title: title.value, unitNumber: +unit.value, unitLabel: label.value });
+      await api("PATCH", "/admin/courses/" + id, { title: title.value, unitLabel: label.value,
+        objectives: lines(objectives.value), legalBasis: lines(legal.value) });
       toast("Kursus disimpan");
       renderCourse(id);
     } catch (e2) { showError(e2, form); }
   } },
     h("div", { class: "row", style: "align-items:flex-end" },
-      h("label", { class: "f grow", "data-field": "title" }, "Judul kursus", title),
-      h("label", { class: "f", style: "width:9rem", "data-field": "unitNumber" }, "Nomor unit", unit),
-      h("label", { class: "f grow", "data-field": "unitLabel" }, "Label unit", label)),
+      h("label", { class: "f grow", "data-field": "title" }, "Judul bab", title),
+      h("label", { class: "f", style: "width:12rem", "data-field": "unitLabel" }, "Label", label)),
+    h("div", { class: "two" },
+      h("label", { class: "f", "data-field": "objectives" }, "Tujuan pembelajaran ", h("span", { class: "hint" }, "(satu per baris)"), objectives),
+      h("label", { class: "f", "data-field": "legalBasis" }, "Dasar hukum ", h("span", { class: "hint" }, "(satu per baris)"), legal)),
     h("button", { class: "btn primary", type: "submit" }, "Simpan kursus"));
+
+  async function setActive(active) {
+    const msg = active ? "Aktifkan lagi bab ini? Bab ini ditaruh di akhir jenjang " + c.educationLevel + "."
+      : "Arsipkan bab ini? Bab tidak tampil lagi di aplikasi, tetapi progres pelajar tetap tersimpan. Nomor bab lain ikut bergeser.";
+    if (!confirm(msg)) return;
+    try {
+      await api("PATCH", "/admin/courses/" + id, { isActive: active });
+      flashNotice(active ? "Bab aktif lagi." : "Bab diarsipkan.");
+    } catch (e) { toast(e.message, true); }
+    renderCourse(id);
+  }
 
   async function moveLevel(i, d) {
     const order = c.levels.map((l) => l.position);
@@ -424,7 +466,7 @@ async function renderCourse(id) {
         h("div", { class: "bubble" + (l.type === "PRACTICE" ? " practice" : ""), title: l.type }, l.type === "PRACTICE" ? "★" : l.position),
         h("div", { class: "grow" },
           h("a", { href: "#/courses/" + id + "/levels/" + l.position }, h("strong", {}, l.position + ". " + l.title)),
-          h("div", { class: "muted small" }, (l.type === "PRACTICE" ? "Latihan" : "Pelajaran") + " · " + l.stepCount + " langkah")),
+          h("div", { class: "muted small" }, unitName(l.unitKind) || (l.type === "PRACTICE" ? "Latihan" : "Pelajaran"), " · " + l.stepCount + " langkah")),
         h("button", { class: "btn icon", "aria-label": "Naikkan level " + l.position, disabled: i === 0, onclick: () => moveLevel(i, -1) }, "↑"),
         h("button", { class: "btn icon", "aria-label": "Turunkan level " + l.position, disabled: i === c.levels.length - 1, onclick: () => moveLevel(i, 1) }, "↓"),
         h("a", { class: "btn", href: "#/courses/" + id + "/levels/" + l.position, style: "text-decoration:none" }, "Edit"),
@@ -435,19 +477,45 @@ async function renderCourse(id) {
 
   shell([{ text: "Kursus", href: "#/" }, { text: c.title }],
     h("div", { class: "row", style: "margin-bottom:1rem" },
-      h("h1", { class: "grow", style: "margin:0" }, "Kursus " + c.number + ": " + c.title),
-      c.visibleToLearners ? h("span", { class: "badge live" }, "Tampil di aplikasi") : h("span", { class: "badge draft" }, "Draf (belum tampil)")),
+      h("h1", { class: "grow", style: "margin:0" }, (c.isActive && c.educationLevel ? "Bab " + c.number + ": " : "") + c.title),
+      c.educationLevel ? h("span", { class: "badge lvl" }, c.educationLevel) : h("span", { class: "badge arch" }, "Tanpa jenjang"),
+      statusBadge(c)),
     h("div", { class: "card" }, form),
     h("div", { class: "card" }, h("h2", {}, "Peta level"), h("p", { class: "muted small" }, meta.rules.position), path),
     h("div", { class: "card" }, h("h2", {}, "Zona berbahaya"),
+      c.educationLevel ? h("p", {}, c.isActive
+        ? h("button", { class: "btn", onclick: () => setActive(false) }, "Arsipkan bab ini")
+        : h("button", { class: "btn", onclick: () => setActive(true) }, "Aktifkan lagi")) : null,
       h("p", { class: "muted small" }, meta.rules.delete),
       h("button", { class: "btn danger", onclick: deleteCourse }, "Hapus kursus ini")));
 }
 
 // ---------------------------------------------------------------- level editor
-const MASCOT_DEFAULT = { READ: "Ayo kita lanjut!", EXAMPLES: "Perhatikan contohnya ya!", QUIZ: "Pilih jawabanmu!", SPOT: "Ketuk yang melanggar!" };
-const GRADED = ["QUIZ", "SPOT"]; // challenge steps (mirrors game_rules.GRADED_KINDS)
+const MASCOT_DEFAULT = { READ: "Ayo kita lanjut!", EXAMPLES: "Perhatikan contohnya ya!", QUIZ: "", SPOT: "Ketuk yang melanggar!",
+  IMAGE: "Perhatikan gambarnya baik-baik.", CASE: "Coba pikirkan dulu sebelum membaca solusinya.", DRAG: "Tarik ke tempat yang benar!" };
+const GRADED = ["QUIZ", "SPOT", "DRAG"]; // challenge steps (mirrors game_rules.GRADED_KINDS)
+const MATERIAL = ["READ", "EXAMPLES", "IMAGE", "CASE"]; // mirrors admin_service.CONTENT_KINDS
 const isGraded = (k) => GRADED.includes(k);
+const isMaterial = (k) => MATERIAL.includes(k);
+const UNIT_ORDER = ["INTRO", "ILLUSTRATED", "QUIZ", "ADVANCED", "EXAM"];
+function unitName(k) { const u = k && meta.unitKinds.find((x) => x.key === k); return u ? u.description : ""; }
+// Mirrors admin_service.mode_label: the header label the app shows above a step.
+function modeLabel(s, unitKind) {
+  if (unitKind) {
+    if (s.kind === "READ") return unitKind === "ADVANCED" ? "MATERI LANJUTAN" : "MATERI";
+    if (s.kind === "QUIZ") return s.content.category === "ANALYSIS" ? "ANALISIS" : "KUIS";
+  }
+  return meta.modeLabels[s.kind];
+}
+// Steps a new level of this unit kind starts with.
+function unitTemplate(uk) {
+  if (uk === "INTRO") return [template("READ")];
+  if (uk === "ILLUSTRATED") return [template("READ"), template("IMAGE")];
+  if (uk === "QUIZ") return [template("QUIZ"), template("QUIZ"), template("QUIZ")];
+  if (uk === "ADVANCED") return [template("READ"), template("READ"), template("CASE")];
+  if (uk === "EXAM") return Array.from({ length: meta.examQuestions }, () => template("QUIZ"));
+  return [template("READ"), template("QUIZ")];
+}
 function spotDiff(scene) {
   const spots = (meta.scenes.find((x) => x.key === scene) || { spots: [] }).spots;
   return { spot: spots.length ? spots[0].key : "", label: "", explanation: "" };
@@ -459,12 +527,24 @@ function template(kind) {
       instruction: "Temukan semua pelanggaran di gambar kanan!", scene, differences: [spotDiff(scene)],
       maxMistakes: 3, feedbackCorrect: "Hebat! ", feedbackWrong: "Belum semua ketemu. " } };
   }
-  if (kind === "READ") return { kind, title: "", mascotMessage: MASCOT_DEFAULT.READ, content: { paragraphs: [""] } };
+  if (kind === "READ") return { kind, title: "", mascotMessage: MASCOT_DEFAULT.READ, content: { paragraphs: [""], keyPoints: [] } };
+  if (kind === "IMAGE") return { kind, title: "", mascotMessage: MASCOT_DEFAULT.IMAGE, content: { imageUrl: "", caption: "", alt: "" } };
+  if (kind === "CASE") return { kind, title: "Kasus: ", mascotMessage: MASCOT_DEFAULT.CASE, content: { story: "", analysis: [""], solution: "" } };
+  if (kind === "DRAG") {
+    const zone = { label: "", y: 0.38, w: 0.39, h: 0.42 };
+    return { kind, title: "", mascotMessage: MASCOT_DEFAULT.DRAG, content: {
+      question: "", scene: meta.dragScenes.length ? meta.dragScenes[0].key : "",
+      item: { id: "tokoh", label: "", startX: 0.2, startY: 0.36 },
+      zones: [{ ...zone, id: "kiri", x: 0, correct: false, reaction: "CAR_HONK" },
+        { ...zone, id: "zebra", label: "Zebra cross", x: 0.4, w: 0.2, correct: true, reaction: "SAFE_CROSS" },
+        { ...zone, id: "kanan", x: 0.61, correct: false, reaction: "CAR_HONK" }],
+      feedbackCorrect: "Benar! ", feedbackWrong: "Hati-hati! " } };
+  }
   if (kind === "EXAMPLES") return { kind, title: "", mascotMessage: MASCOT_DEFAULT.EXAMPLES, content: { examples: [
     { label: "CONTOH BAIK", tone: "GOOD", caption: "", illustration: null },
     { label: "CONTOH BURUK", tone: "BAD", caption: "", illustration: null }] } };
   return { kind: "QUIZ", title: "", mascotMessage: MASCOT_DEFAULT.QUIZ, content: {
-    question: "", options: [0, 1, 2, 3].map((i) => ({ text: "", correct: i === 0 })),
+    question: "", category: "", imageUrl: "", explanation: "", options: [0, 1, 2, 3].map((i) => ({ text: "", correct: i === 0 })),
     feedbackCorrect: "Benar! ", feedbackWrong: "Kurang tepat. " } };
 }
 
@@ -478,9 +558,18 @@ async function renderEditor(courseId, position, insertAt) {
     if (position != null) level = await api("GET", "/admin/courses/" + courseId + "/levels/" + position);
   } catch (e) { return showLoadError(e); }
 
+  // Fill the optional keys the editor shows, so inputs always have something to bind to.
+  const withDefaults = (s) => {
+    const c = clone(s.content);
+    if (s.kind === "READ") c.keyPoints = c.keyPoints || [];
+    if (s.kind === "QUIZ") { c.category = c.category || ""; c.imageUrl = c.imageUrl || ""; c.explanation = c.explanation || ""; }
+    return { kind: s.kind, title: s.title || "", mascotMessage: s.mascotMessage || "", content: c };
+  };
+  // A new level in a jenjang chapter defaults to the next unit of the 5-unit structure.
+  const nextUnit = course.educationLevel && position == null && course.levelCount < UNIT_ORDER.length ? UNIT_ORDER[course.levelCount] : null;
   const draft = level
-    ? { type: level.type, title: level.title, steps: level.steps.map((s) => ({ kind: s.kind, title: s.title || "", mascotMessage: s.mascotMessage || "", content: clone(s.content) })) }
-    : { type: "LESSON", title: "", steps: [template("READ"), template("QUIZ")] };
+    ? { type: level.type, unitKind: level.unitKind || null, title: level.title, steps: level.steps.map(withDefaults) }
+    : { type: nextUnit ? meta.unitTypes[nextUnit] : "LESSON", unitKind: nextUnit, title: "", steps: unitTemplate(nextUnit) };
   ed = { courseId, course, position, insertAt, draft, original: JSON.stringify(draft), previewIdx: 0, answer: null };
   dirty = false;
   drawEditor();
@@ -498,8 +587,11 @@ function drawEditor() {
   const crumbs = [{ text: "Kursus", href: "#/" }, { text: ed.course.title, href: "#/courses/" + ed.courseId },
     { text: creating ? "Level baru" : "Level " + ed.position }];
 
-  const typeSel = h("select", { id: "lv-type", value: d.type, onchange: (e) => switchType(e.target.value) },
+  const typeSel = h("select", { id: "lv-type", value: d.type, disabled: !!d.unitKind, onchange: (e) => switchType(e.target.value) },
     meta.levelTypes.map((t) => h("option", { value: t }, t === "LESSON" ? "LESSON (pelajaran)" : "PRACTICE (latihan)")));
+  const unitSel = h("select", { id: "lv-unit", value: d.unitKind || "", onchange: (e) => switchUnit(e.target.value || null) },
+    h("option", { value: "" }, "Tanpa unit (materi lama)"),
+    meta.unitKinds.map((u) => h("option", { value: u.key }, u.description)));
   const titleIn = h("input", { type: "text", id: "lv-title", value: d.title, maxlength: 120, oninput: (e) => { d.title = e.target.value; changed(); } });
 
   const maxPos = ed.course.levelCount + 1;
@@ -517,11 +609,12 @@ function drawEditor() {
     h("div", { class: "editor" },
       h("section", { "aria-label": "Editor", id: "editor-form" },
         h("div", { class: "card" },
+          h("label", { class: "f", "data-field": "title", for: "lv-title" }, "Judul level", titleIn),
           h("div", { class: "two" },
-            h("label", { class: "f", "data-field": "type", for: "lv-type" }, "Jenis level", typeSel),
-            h("label", { class: "f", "data-field": "title", for: "lv-title" }, "Judul level", titleIn)),
+            h("label", { class: "f", "data-field": "unitKind", for: "lv-unit" }, "Unit bab", unitSel),
+            h("label", { class: "f", "data-field": "type", for: "lv-type" }, "Jenis level ", d.unitKind ? h("span", { class: "hint" }, "(mengikuti unit)") : null, typeSel)),
           h("div", { "data-field": "position" }, where),
-          h("div", { class: "banner info", style: "margin:0" }, h("div", {}, h("strong", {}, "Aturan: "), meta.rules[d.type], " ", meta.rules.QUIZ)),
+          h("div", { class: "banner info", style: "margin:0" }, h("div", {}, h("strong", {}, "Aturan: "), meta.rules[d.unitKind || d.type], " ", meta.rules.QUIZ_STEP)),
           h("ul", { class: "checks", id: "checks" })),
         stepsBox,
         addRow,
@@ -537,6 +630,18 @@ function drawEditor() {
   updateChecks();
   drawPreview();
   highlightCard();
+}
+
+function switchUnit(uk) {
+  const d = ed.draft;
+  d.unitKind = uk;
+  if (uk) d.type = meta.unitTypes[uk];
+  if (!structureOk(d).ok && confirm("Langkah-langkah sekarang tidak cocok untuk " + (unitName(uk) || "level tanpa unit") + ". Ganti dengan langkah contoh untuk unit ini?")) {
+    d.steps = unitTemplate(uk);
+  }
+  ed.previewIdx = 0;
+  drawEditor();
+  changed();
 }
 
 function switchType(t) {
@@ -585,7 +690,69 @@ function stepCard(s, i) {
       ps.map((p, j) => h("div", { class: "opt", "data-field": f + ".content.paragraphs." + j },
         h("textarea", { rows: 3, value: p, maxlength: 1000, "aria-label": "Paragraf " + (j + 1), oninput: (e) => { ps[j] = e.target.value; changed(); } }),
         h("button", { class: "btn icon danger", "aria-label": "Hapus paragraf " + (j + 1), disabled: ps.length <= 1, onclick: () => { ps.splice(j, 1); drawEditor(); changed(); } }, "✕"))),
-      h("button", { class: "btn", disabled: ps.length >= 8, onclick: () => { ps.push(""); drawEditor(); changed(); } }, "+ Paragraf"));
+      h("button", { class: "btn", disabled: ps.length >= 8, onclick: () => { ps.push(""); drawEditor(); changed(); } }, "+ Paragraf"),
+      h("label", { class: "f", style: "margin-top:.75rem", "data-field": f + ".content.keyPoints" }, "Poin kunci ", h("span", { class: "hint" }, "(opsional, satu per baris, maks. 5)"),
+        h("textarea", { rows: 3, value: (s.content.keyPoints || []).join("\n"), oninput: (e) => { s.content.keyPoints = e.target.value.split("\n"); changed(); } })));
+  } else if (s.kind === "IMAGE") {
+    const c = s.content;
+    body = h("div", {},
+      h("label", { class: "f", "data-field": f + ".content.imageUrl" }, "URL gambar ",
+        h("span", { class: "hint" }, "(https; unggah PNG 3:2 ke Cloudinary, folder legaloo/lesson-illustrations, lalu tempel URL-nya)"), txt(c, "imageUrl", { max: 500 })),
+      h("label", { class: "f", "data-field": f + ".content.caption" }, "Keterangan di bawah gambar", txt(c, "caption", { max: 200 })),
+      h("label", { class: "f", "data-field": f + ".content.alt" }, "Teks alternatif ", h("span", { class: "hint" }, "(tampil jika gambar gagal dimuat; jelaskan isi gambar)"), txt(c, "alt", { area: true, rows: 2, max: 600 })));
+  } else if (s.kind === "CASE") {
+    const c = s.content;
+    const an = c.analysis;
+    body = h("div", {},
+      h("label", { class: "f", "data-field": f + ".content.story" }, "Cerita kasus", txt(c, "story", { area: true, rows: 3 })),
+      h("div", { "data-field": f + ".content.analysis" },
+        h("div", { class: "f" }, "Analisis ", h("span", { class: "hint muted" }, "(1–5 poin)")),
+        an.map((a, j) => h("div", { class: "opt", "data-field": f + ".content.analysis." + j },
+          h("textarea", { rows: 2, value: a, maxlength: 400, "aria-label": "Analisis " + (j + 1), oninput: (e) => { an[j] = e.target.value; changed(); } }),
+          h("button", { class: "btn icon danger", "aria-label": "Hapus analisis " + (j + 1), disabled: an.length <= 1, onclick: () => { an.splice(j, 1); drawEditor(); changed(); } }, "✕"))),
+        h("button", { class: "btn", disabled: an.length >= 5, onclick: () => { an.push(""); drawEditor(); changed(); } }, "+ Analisis")),
+      h("label", { class: "f", style: "margin-top:.75rem", "data-field": f + ".content.solution" }, "Kesimpulan solusi", txt(c, "solution", { area: true, rows: 3 })));
+  } else if (s.kind === "DRAG") {
+    const c = s.content;
+    const num = (obj, key, label, fld) => h("label", { class: "f", "data-field": fld }, label,
+      h("input", { type: "number", min: 0, max: 1, step: 0.01, value: obj[key], oninput: (e) => { obj[key] = e.target.value === "" ? "" : Number(e.target.value); changed(); } }));
+    body = h("div", {},
+      h("p", { class: "muted small" }, meta.rules.DRAG),
+      h("label", { class: "f", "data-field": f + ".content.question" }, "Instruksi", txt(c, "question", { max: 300 })),
+      h("label", { class: "f", "data-field": f + ".content.scene" }, "Adegan",
+        h("select", { value: c.scene, onchange: (e) => { c.scene = e.target.value; changed(); } },
+          meta.dragScenes.map((sc) => h("option", { value: sc.key }, sc.key + " — " + sc.description)))),
+      h("div", { class: "sub", "data-field": f + ".content.item" },
+        h("div", { class: "f" }, "Tokoh yang ditarik ", h("span", { class: "hint muted" }, "(posisi awal; Y = posisi kaki)")),
+        h("div", { class: "two" },
+          h("label", { class: "f", "data-field": f + ".content.item.id" }, "ID", txt(c.item, "id", { max: 40 })),
+          h("label", { class: "f", "data-field": f + ".content.item.label" }, "Nama", txt(c.item, "label", { max: 40 }))),
+        h("div", { class: "two" }, num(c.item, "startX", "X awal", f + ".content.item.startX"), num(c.item, "startY", "Y awal", f + ".content.item.startY"))),
+      h("div", { "data-field": f + ".content.zones" },
+        h("div", { class: "f" }, "Zona ", h("span", { class: "hint muted" }, "(2–4; pilih tombol bulat untuk zona yang benar)")),
+        c.zones.map((z, j) => {
+          const zf = f + ".content.zones." + j;
+          return h("div", { class: "sub", "data-field": zf },
+            h("div", { class: "opt" },
+              h("input", { type: "radio", name: "zone-" + i, checked: z.correct, "aria-label": "Zona " + (j + 1) + " benar",
+                onchange: () => { c.zones.forEach((x, k) => (x.correct = k === j)); changed(); } }),
+              h("span", { class: "grow" }, h("strong", {}, "Zona " + (j + 1)), z.correct ? " (benar)" : "")),
+            h("div", { class: "two" },
+              h("label", { class: "f", "data-field": zf + ".id" }, "ID", txt(z, "id", { max: 40 })),
+              h("label", { class: "f", "data-field": zf + ".label" }, "Label ", h("span", { class: "hint" }, "(boleh kosong)"), txt(z, "label", { max: 40 }))),
+            h("div", { class: "two" }, num(z, "x", "X", zf + ".x"), num(z, "y", "Y", zf + ".y")),
+            h("div", { class: "two" }, num(z, "w", "Lebar", zf + ".w"), num(z, "h", "Tinggi", zf + ".h")),
+            h("label", { class: "f", "data-field": zf + ".reaction" }, "Reaksi",
+              h("select", { value: z.reaction, onchange: (e) => { z.reaction = e.target.value; changed(); } },
+                meta.dragReactions.map((r) => h("option", { value: r.key }, r.key + " — " + r.description)))),
+            h("button", { class: "btn danger", disabled: c.zones.length <= 2, onclick: () => { c.zones.splice(j, 1); drawEditor(); changed(); } }, "Hapus zona"));
+        }),
+        h("button", { class: "btn", disabled: c.zones.length >= 4, onclick: () => {
+          c.zones.push({ id: "zona" + (c.zones.length + 1), label: "", x: 0, y: 0.38, w: 0.2, h: 0.42, correct: false, reaction: "CAR_HONK" }); drawEditor(); changed();
+        } }, "+ Zona")),
+      h("div", { class: "two" },
+        h("label", { class: "f", "data-field": f + ".content.feedbackCorrect" }, "Umpan balik jika benar", txt(c, "feedbackCorrect", { area: true, rows: 2 })),
+        h("label", { class: "f", "data-field": f + ".content.feedbackWrong" }, "Umpan balik jika salah", txt(c, "feedbackWrong", { area: true, rows: 2 }))));
   } else if (s.kind === "EXAMPLES") {
     const exs = s.content.examples;
     body = h("div", { "data-field": f + ".content.examples" },
@@ -649,6 +816,12 @@ function stepCard(s, i) {
     const group = "correct-" + i;
     body = h("div", {},
       h("label", { class: "f", "data-field": f + ".content.question" }, "Pertanyaan", txt(q, "question", { area: true, rows: 2, max: 300 })),
+      h("div", { class: "two" },
+        h("label", { class: "f", "data-field": f + ".content.category" }, "Kategori soal",
+          h("select", { value: q.category || "", onchange: (e) => { q.category = e.target.value; drawEditor(); changed(); } },
+            h("option", { value: "" }, "Tanpa kategori"),
+            meta.quizCategories.map((c) => h("option", { value: c.key }, c.description)))),
+        h("label", { class: "f", "data-field": f + ".content.imageUrl" }, "URL gambar ", h("span", { class: "hint" }, "(opsional)"), txt(q, "imageUrl", { max: 500 }))),
       h("div", { "data-field": f + ".content.options" },
         h("div", { class: "f" }, "Pilihan jawaban ", h("span", { class: "hint muted" }, "(pilih tombol bulat untuk jawaban yang benar)")),
         q.options.map((o, j) => h("div", { class: "opt", "data-field": f + ".content.options." + j },
@@ -658,13 +831,16 @@ function stepCard(s, i) {
             oninput: (e) => { o.text = e.target.value; changed(); } })))),
       h("div", { class: "two" },
         h("label", { class: "f", "data-field": f + ".content.feedbackCorrect" }, "Umpan balik jika benar", txt(q, "feedbackCorrect", { area: true, rows: 2 })),
-        h("label", { class: "f", "data-field": f + ".content.feedbackWrong" }, "Umpan balik jika salah", txt(q, "feedbackWrong", { area: true, rows: 2 }))));
+        h("label", { class: "f", "data-field": f + ".content.feedbackWrong" }, "Umpan balik jika salah", txt(q, "feedbackWrong", { area: true, rows: 2 }))),
+      h("label", { class: "f", "data-field": f + ".content.explanation" }, "Pembahasan ",
+        h("span", { class: "hint" }, ed.draft.unitKind === "EXAM" ? "(tampil di layar hasil ujian)" : "(opsional, tampil setelah PERIKSA)"),
+        txt(q, "explanation", { area: true, rows: 2 })));
   }
 
   return h("div", { class: "step", "data-step": i, "data-field": f, onfocusin: focus },
     h("div", { class: "step-head" },
       h("span", { class: "kind" }, "Langkah " + (i + 1)), kindSel,
-      h("span", { class: "chip" + (isGraded(s.kind) ? " quiz" : "") }, meta.modeLabels[s.kind]),
+      h("span", { class: "chip" + (isGraded(s.kind) ? " quiz" : "") }, modeLabel(s, ed.draft.unitKind)),
       h("span", { class: "grow" }),
       h("button", { class: "btn icon", "aria-label": "Naikkan langkah " + (i + 1), disabled: i === 0, onclick: () => moveStep(i, -1) }, "↑"),
       h("button", { class: "btn icon", "aria-label": "Turunkan langkah " + (i + 1), disabled: i === n - 1, onclick: () => moveStep(i, 1) }, "↓"),
@@ -685,11 +861,20 @@ function highlightCard() {
 // Client-side mirror of admin_service rules, for instant feedback. The backend stays the source of truth.
 function structureOk(d) {
   const kinds = d.steps.map((s) => s.kind);
+  const uk = d.unitKind;
+  if (uk === "QUIZ") return { ok: kinds.length === 3 && kinds.every(isGraded), text: "Tepat 3 tantangan kuis/game" };
+  if (uk === "EXAM") return { ok: kinds.length === meta.examQuestions && kinds.every((k) => k === "QUIZ"), text: "Tepat " + meta.examQuestions + " soal QUIZ (sekarang " + kinds.length + " langkah)" };
+  if (uk) {
+    const hi = { INTRO: 3, ILLUSTRATED: 4, ADVANCED: 5 }[uk];
+    const need = { ILLUSTRATED: "IMAGE", ADVANCED: "CASE" }[uk];
+    return { ok: kinds.length >= 1 && kinds.length <= hi && kinds.every(isMaterial) && (!need || kinds.includes(need)),
+      text: "1–" + hi + " langkah materi tanpa kuis" + (need ? ", minimal 1 " + need : "") };
+  }
   if (d.type === "PRACTICE") {
     return { ok: kinds.length === 3 && kinds.every(isGraded), text: "Tepat 3 tantangan kuis/game (sekarang " + kinds.filter(isGraded).length + " tantangan dari " + kinds.length + " langkah)" };
   }
   const material = kinds.slice(0, -1);
-  return { ok: kinds.length >= 2 && kinds.length <= 3 && isGraded(kinds[kinds.length - 1]) && !material.some(isGraded),
+  return { ok: kinds.length >= 2 && kinds.length <= 3 && isGraded(kinds[kinds.length - 1]) && material.every(isMaterial),
     text: "1–2 langkah materi, lalu diakhiri tepat 1 tantangan (kuis/game)" };
 }
 function stepProblem(s, i) {
@@ -697,6 +882,24 @@ function stepProblem(s, i) {
   const blank = (v) => !v || !String(v).trim();
   if (s.kind === "READ") {
     if (s.content.paragraphs.some(blank)) return n + "ada paragraf kosong";
+  } else if (s.kind === "IMAGE") {
+    const c = s.content;
+    if (blank(c.imageUrl) || !c.imageUrl.trim().startsWith("https://")) return n + "URL gambar wajib diisi dan diawali https://";
+    if (blank(c.caption) || blank(c.alt)) return n + "keterangan dan teks alternatif wajib diisi";
+  } else if (s.kind === "CASE") {
+    const c = s.content;
+    if (blank(c.story) || blank(c.solution)) return n + "cerita dan kesimpulan solusi wajib diisi";
+    if (!c.analysis.length || c.analysis.some(blank)) return n + "ada poin analisis kosong";
+  } else if (s.kind === "DRAG") {
+    const c = s.content;
+    const in01 = (v) => typeof v === "number" && v >= 0 && v <= 1;
+    if (blank(c.question) || blank(c.item.label) || blank(c.item.id)) return n + "instruksi dan tokoh wajib diisi";
+    if (!in01(c.item.startX) || !in01(c.item.startY)) return n + "posisi tokoh harus 0–1";
+    if (c.zones.filter((z) => z.correct).length !== 1) return n + "pilih tepat 1 zona benar";
+    const ids = c.zones.map((z) => (z.id || "").trim());
+    if (ids.some((x) => !x) || new Set(ids).size !== ids.length) return n + "ID zona wajib diisi dan tidak boleh dobel";
+    if (c.zones.some((z) => ![z.x, z.y, z.w, z.h].every(in01) || z.w <= 0 || z.h <= 0 || z.x + z.w > 1.0001 || z.y + z.h > 1.0001)) return n + "zona harus berada di dalam adegan (0–1)";
+    if (blank(c.feedbackCorrect) || blank(c.feedbackWrong)) return n + "umpan balik wajib diisi";
   } else if (s.kind === "EXAMPLES") {
     if (s.content.examples.some((e) => blank(e.label) || blank(e.caption))) return n + "label dan keterangan contoh wajib diisi";
   } else if (s.kind === "SPOT") {
@@ -713,6 +916,7 @@ function stepProblem(s, i) {
     if (q.options.some((o) => blank(o.text))) return n + "semua 4 pilihan wajib diisi";
     if (q.options.filter((o) => o.correct).length !== 1) return n + "pilih tepat 1 jawaban benar";
     if (blank(q.feedbackCorrect) || blank(q.feedbackWrong)) return n + "umpan balik wajib diisi";
+    if (!blank(q.imageUrl) && !q.imageUrl.trim().startsWith("https://")) return n + "URL gambar harus diawali https://";
   }
   return null;
 }
@@ -743,8 +947,33 @@ function drawPreview() {
   document.getElementById("phone-pos").textContent = "Langkah " + (i + 1) + " / " + steps.length;
   const ph = (v, fallback) => (v && v.trim() ? v : h("span", { class: "empty" }, fallback));
   let body;
+  // Only Cloudinary images are allowed by the page's CSP; others show the alt text box.
+  const pic = (url, alt) => url && url.startsWith("https://res.cloudinary.com/")
+    ? h("img", { class: "pv-img", src: url, alt: alt || "", onerror: (e) => e.target.replaceWith(h("div", { class: "illu" }, "Gambar gagal dimuat: " + (alt || ""))) })
+    : h("div", { class: "illu" }, url ? "Pratinjau hanya untuk gambar Cloudinary" : "(belum ada gambar)");
   if (s.kind === "READ") {
-    body = s.content.paragraphs.map((p) => h("p", {}, ph(p, "(paragraf kosong)")));
+    const keys = (s.content.keyPoints || []).filter((k) => k.trim());
+    body = [s.content.paragraphs.map((p) => h("p", {}, ph(p, "(paragraf kosong)"))),
+      keys.length ? h("div", { class: "keybox" }, h("strong", {}, "Poin kunci"), h("ul", {}, keys.map((k) => h("li", {}, k)))) : null];
+  } else if (s.kind === "IMAGE") {
+    body = [pic(s.content.imageUrl.trim(), s.content.alt), h("p", { class: "small muted" }, ph(s.content.caption, "(keterangan kosong)"))];
+  } else if (s.kind === "CASE") {
+    const c = s.content;
+    body = [h("div", { class: "casebox" }, h("strong", {}, "Cerita kasus"), h("div", {}, ph(c.story, "(cerita kosong)"))),
+      h("div", { class: "casebox" }, h("strong", {}, "Analisis"), h("ol", {}, c.analysis.map((a) => h("li", {}, ph(a, "(kosong)"))))),
+      h("div", { class: "casebox solution" }, h("strong", {}, "Kesimpulan solusi"), h("div", {}, ph(c.solution, "(solusi kosong)")))];
+  } else if (s.kind === "DRAG") {
+    const c = s.content;
+    const pct = (v) => (Number(v) * 100) + "%";
+    const chosen = ed.answer != null && c.zones[ed.answer];
+    body = [h("p", {}, h("strong", {}, ph(c.question, "(instruksi kosong)"))),
+      h("div", { class: "scene" },
+        c.zones.map((z, j) => h("div", { class: "zone" + (z.correct ? " ok" : ""), title: z.reaction,
+          style: "left:" + pct(z.x) + ";top:" + pct(z.y) + ";width:" + pct(z.w) + ";height:" + pct(z.h),
+          onclick: () => { ed.answer = j; drawPreview(); } }, z.label || z.id)),
+        h("div", { class: "who-dot", style: "left:" + pct(c.item.startX) + ";top:" + pct(c.item.startY) }, c.item.label || "tokoh")),
+      h("p", { class: "muted small" }, "Ketuk zona untuk mencoba. " + c.scene),
+      chosen ? h("div", { class: "feedback " + (chosen.correct ? "right" : "wrong") }, (chosen.correct ? c.feedbackCorrect : c.feedbackWrong) + " (" + chosen.reaction + ")") : null];
   } else if (s.kind === "EXAMPLES") {
     body = s.content.examples.map((e) => {
       const il = e.illustration && meta.illustrations.find((x) => x.key === e.illustration);
@@ -767,18 +996,22 @@ function drawPreview() {
       ed.answer == null || !c.differences[ed.answer] ? null : h("div", { class: "feedback right" }, c.differences[ed.answer].explanation)];
   } else {
     const q = s.content;
-    body = [h("p", {}, h("strong", {}, ph(q.question, "(pertanyaan kosong)"))),
+    const cat = q.category && meta.quizCategories.find((c) => c.key === q.category);
+    body = [cat ? h("span", { class: "badge lvl" }, cat.description) : null,
+      q.imageUrl && q.imageUrl.trim() ? pic(q.imageUrl.trim(), "") : null,
+      h("p", {}, h("strong", {}, ph(q.question, "(pertanyaan kosong)"))),
       q.options.map((o, j) => h("button", {
         class: "qopt" + (ed.answer == null ? "" : o.correct ? " right" : j === ed.answer ? " wrong" : ""),
         onclick: () => { ed.answer = j; drawPreview(); } }, ph(o.text, "(pilihan " + (j + 1) + ")"))),
       ed.answer == null ? null : (q.options[ed.answer] && q.options[ed.answer].correct
         ? h("div", { class: "feedback right" }, q.feedbackCorrect)
-        : h("div", { class: "feedback wrong" }, q.feedbackWrong))];
+        : h("div", { class: "feedback wrong" }, q.feedbackWrong)),
+      ed.answer != null && q.explanation && q.explanation.trim() ? h("p", { class: "small muted", style: "margin-top:.5rem" }, "Pembahasan: " + q.explanation) : null];
   }
   phone.replaceChildren(
     h("div", { class: "phone-top" },
-      h("span", { class: "chip" + (isGraded(s.kind) ? " quiz" : "") }, meta.modeLabels[s.kind]),
-      h("span", { class: "muted small" }, (i + 1) + "/" + steps.length)),
+      h("span", { class: "chip" + (isGraded(s.kind) ? " quiz" : "") }, modeLabel(s, ed.draft.unitKind)),
+      h("span", { class: "muted small" }, (ed.draft.unitKind === "EXAM" ? "Ujian · Soal " : "") + (i + 1) + "/" + steps.length)),
     h("div", { class: "phone-body" }, s.title && s.title.trim() ? h("h3", {}, s.title) : null, body),
     s.mascotMessage && s.mascotMessage.trim() ? h("div", { class: "mascot" }, h("div", { class: "face", "aria-hidden": "true" }, "⚖️"), h("div", { class: "say" }, s.mascotMessage)) : null);
 }
@@ -788,6 +1021,11 @@ function payloadSteps() {
   return ed.draft.steps.map((s) => {
     const content = clone(s.content);
     if (s.kind === "EXAMPLES") content.examples.forEach((e) => { e.illustration = e.illustration || null; });
+    if (s.kind === "READ") {
+      content.keyPoints = (content.keyPoints || []).map((k) => k.trim()).filter(Boolean);
+      if (!content.keyPoints.length) delete content.keyPoints;
+    }
+    if (s.kind === "QUIZ") for (const k of ["category", "imageUrl", "explanation"]) if (!content[k] || !String(content[k]).trim()) delete content[k];
     return { kind: s.kind, title: opt(s.title), mascotMessage: opt(s.mascotMessage), content };
   });
 }
@@ -802,7 +1040,7 @@ async function save() {
   try {
     let pos = ed.position;
     if (pos == null) {
-      const body = { type: d.type, title: d.title, steps: payloadSteps() };
+      const body = { type: d.type, unitKind: d.unitKind, title: d.title, steps: payloadSteps() };
       if (ed.insertAt) body.position = ed.insertAt;
       const lv = await api("POST", base, body);
       pos = lv.position;
@@ -810,8 +1048,8 @@ async function save() {
     } else {
       const orig = JSON.parse(ed.original);
       if (d.title !== orig.title) await api("PATCH", base + "/" + pos, { title: d.title });
-      // Steps and type go in one call, so LESSON <-> PRACTICE can switch atomically.
-      await api("PUT", base + "/" + pos + "/steps", { type: d.type, steps: payloadSteps() });
+      // Steps, type and unit kind go in one call, so the level can switch shape atomically.
+      await api("PUT", base + "/" + pos + "/steps", { type: d.type, unitKind: d.unitKind, steps: payloadSteps() });
       toast("Level disimpan");
     }
     sessionStorage.setItem("legaloo_ingest_hint", "1");

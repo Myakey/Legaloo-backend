@@ -26,11 +26,13 @@ The demo backend (auth, courses, progress, lessons, complete, errors, chat corpu
 
 Remaining to ship: `vercel --prod`, then the smoke test against Vercel and a re-seed. Until the deploy, the old code serves a DB it doesn't fully know: course 4 level 4 (SPOT) returns 500, and completions get 0 stars. Re-seeding removed the levels of an admin test course 5 ("Budak Manusia", not fit for children); its rows are backed up in `../backups/prod-extra-courses-2026-12-02.json`. Note: Part 1 of the seed also rewrites course 4 and the Judge cases.
 
+**Jenjang + the 5-unit curriculum (built 2026-12-02; production backed up to `../backups/prod-before-0004-2026-12-02.dump`, migrated to `0004`, seeded and re-ingested (171 rows) on 2026-12-02, smoke test passed with the new code against it; Vercel deploy pending, and until then the deployed old code serves a DB it doesn't understand):** migration `0004`. Accounts pick SD/SMP/SMA at registration (immutable; DB trigger). The content is now the module's curriculum (`db/materi-seed.json`: SD 5, SMP 6, SMA 8 chapters × 5 units, 95 Cloudinary images), loaded by `scripts/seed_materi.py`. The old courses 1–4 are archived (`is_active = false`), not deleted. Units: INTRO / ILLUSTRATED / QUIZ / ADVANCED / EXAM. New step kinds IMAGE, CASE, DRAG. Chapter exams are graded by the server (`POST .../exam`, KKM 70, recorded score = first attempt). Chapter n+1 opens once chapter n is completed. Judge cases were moved onto SD bab 1–4 and SMP bab 3. Full app-side contract: `docs/android-handover.md` ("Jenjang and the 5-unit curriculum"). Production steps: back up, `alembic upgrade head`, `seed_materi.py`, `psql -f db/seed.sql`, `ingest_lessons.py`, then deploy straight away (the old code can't render IMAGE/CASE steps and doesn't know about jenjang).
+
 **Next after that (planned, not started):** the tutor features. `HINT` will cost 1 Token Hakim and cap the level at 2 stars. `POST /chat` gains `mode` (`ASK | HINT | EXPLAIN_WRONG | SIMPLER`) and `context` (`courseId, levelId, stepPosition, chosenOption`). Lesson-moment modes load the exact step from `lesson_steps` instead of using RAG. Then build a law corpus (hand-checked Pasal in a committed `db/law_corpus.jsonl`) for `ASK`. Agree the contract with the Android side first.
 
 Out of scope for now: password reset, editing the profile, real PDF ingestion, more game step kinds beyond `SPOT` (they need Android support first; see "Adding a step kind").
 
-**Done when** `uv run python scripts/smoke_test.py <base-url>` passes locally and against Vercel. Besides the list below it also checks stars, tokens, the leaderboard, Judge Mode, `/content` and `/sync`. The original checks:
+**Done when** `uv run python scripts/smoke_test.py <base-url>` passes locally and against Vercel. Since the jenjang change it checks: login with jenjang SD, register requires and locks the jenjang, Budi's progress (bab 3 `103`, unit 3, 10 stars, 7/7 tokens), SD chapters only, chapter locking (403 with the KKM message), another jenjang's course 404, an IMAGE step whose Cloudinary URL loads, the DRAG step, completing 103/3, the exam (answers hidden, `/complete` refused, a retake changes nothing), Judge, the leaderboard, `/content` (no exam answers, 304) and `/sync` (exam events rejected). The original curl checks below are from the old curriculum and no longer match the seed (course ids are now 101…):
 
 ```sh
 curl -s -X POST $B/auth/login -H 'content-type: application/json' -d '{"email":"budi@legaloo.id","password":"legaloo123"}'   # -> token + user Budi Santoso
@@ -45,7 +47,7 @@ curl -s -X POST $B/auth/login -H 'content-type: application/json' -d '{"email":"
 curl -N -X POST $B/chat -H 'content-type: application/json' -d '{"query":"Apakah penumpang motor wajib pakai helm?","voice_mode":false}'   # streams an answer
 ```
 
-Re-run `db/seed.sql` after testing and again on the morning of a demo. It resets the demo accounts and dates their progress relative to today (WIB). **Careful once admins author content:** Part 1 of the seed rewrites courses 1–4 and deletes extra levels, which wipes admin edits. After that point, run only Part 2 (demo users).
+Seeding order: `uv run alembic upgrade head` → `uv run python scripts/seed_materi.py` (the curriculum; `--dry-run` validates only) → `psql -f db/seed.sql` (Judge cases + demo accounts) → `uv run --group ingest python scripts/ingest_lessons.py`. Re-run `db/seed.sql` after testing and again on the morning of a demo. It resets the demo accounts and dates their progress relative to today (WIB). **Careful once admins author content:** `seed_materi.py` rebuilds the seeded chapters (ids 101–308) and wipes admin edits to them (admin-made courses are kept and numbered after them), and Part 1 of `seed.sql` rewrites the Judge cases. After that point, run only Part 2 of `seed.sql` (demo users).
 
 ## Commands
 
@@ -65,6 +67,8 @@ uv run python scripts/smoke_admin.py <email> <pw> [base-url]   # admin end-to-en
 uv run python scripts/stress_chat.py [base-url] [case ...]   # adversarial chat test (injection, child safety, voice numbers); ~3 min, real Gemini calls
 uv run python scripts/stress_judge.py [base-url]   # adversarial Judge grading (injection, off-topic, distress); real Gemini, spends 4 of Budi's tokens
 uv run python scripts/make_admin.py <email> [--revoke]          # promote an existing account to ADMIN
+uv run python scripts/upload_images.py [--dry-run] [--force]    # upload temps/ilustrasi PNGs to Cloudinary, writes db/illustrations.json
+uv run python scripts/seed_materi.py [--dry-run]                # load db/materi-seed.json (the 5-unit curriculum) into the DB
 uv run alembic upgrade head                      # apply migrations (local only)
 uv run alembic revision --autogenerate -m "..."  # new migration from db/models.py
 vercel                                           # deploy
@@ -123,7 +127,9 @@ The schema is defined by the SQLAlchemy models in `src/legaloo/db/models.py` and
 
 - `alembic/versions/0002`: `users.role` (`LEARNER | ADMIN`), and `ON UPDATE CASCADE` on the two FKs into `levels(course_id, position)` so admin renumbering moves steps and completions with their level. It finds the FKs by target, not by name.
 - `alembic/versions/0003`: `level_completions.stars` / `stars_updated_at` (backfilled: correct → 3, else 1), `SPOT` in `lesson_steps_kind_check`, and the tables `judge_cases`, `judge_attempts`, `ai_token_usage`, `sync_events` (all with RLS on).
-- `db/seed.sql`: the curriculum (4 courses, 20 levels, 45 lesson steps including one SPOT game, all in Indonesian), 12 Judge cases, 2 demo accounts with progress and stars, and 8 fictional leaderboard learners (`@demo.legaloo.id`, password hash `!` so they can't log in). Re-runnable, but Part 1 overwrites admin edits to the curriculum (see Status).
+- `alembic/versions/0004`: `users.education_level` (+ `education_level_set_at`, trigger `trg_lock_education_level` makes it immutable once set); `courses.education_level`, `is_active`, `objectives`, `legal_basis`, and `number` unique per jenjang among active courses (partial index `courses_level_number`, replacing `courses_number_key`); `levels.unit_kind`; IMAGE/CASE/DRAG in `lesson_steps_kind_check`; table `exam_attempts` (RLS on). The exam's recorded score (attempt 1), pass flag and attempt count are computed from `exam_attempts`, not cached. A `level_completions` row on an EXAM level means passed.
+- `scripts/seed_materi.py` + `db/materi-seed.json` + `db/illustrations.json`: the curriculum (19 chapters, 95 levels, 361 steps). `imagePath` → Cloudinary `imageUrl`; every level goes through the admin validators; `GAMES` swaps two unit-3 questions for a DRAG (SD bab 3) and a SPOT (SMP bab 6) game. Archives old courses without a jenjang.
+- `db/seed.sql`: 12 Judge cases (on SD 101–104 and SMP 203), 2 demo accounts (Budi SD with progress, stars and exam attempts; Siti SMP, fresh), and 8 fictional SD leaderboard learners (`@demo.legaloo.id`, password hash `!` so they can't log in). Re-runnable, but Part 1 overwrites the Judge cases (see Status).
 - `db/queries.sql`: tested SQL for computing course/level states, the current course, the streak, the leaderboard and token spending.
 
 Schema changes: edit `db/models.py`, run `uv run alembic revision --autogenerate -m "..."`, review the generated file (add RLS for new tables), then `uv run alembic upgrade head`. To get SQL for the Supabase editor instead, use `uv run alembic upgrade head --sql`. Prefer the session pooler (port 5432) or the direct connection for migrations.
@@ -137,6 +143,8 @@ erDiagram
     users ||--o{ judge_attempts : answers
     users ||--o{ ai_token_usage : spends
     users ||--o{ sync_events : syncs
+    users ||--o{ exam_attempts : takes
+    levels ||--o{ exam_attempts : "exam of"
     courses ||--|{ levels : has
     courses ||--o{ judge_cases : has
     levels ||--|{ lesson_steps : contains
@@ -150,19 +158,25 @@ erDiagram
         text password_hash "bcrypt"
         int daily_goal_minutes "default 10"
         text role "LEARNER | ADMIN"
+        text education_level "SD | SMP | SMA, immutable once set"
         timestamptz created_at
     }
     courses {
         int id PK "stable 1..n"
-        int number UK
+        int number "unique per jenjang among active"
         text title
         int unit_number
         text unit_label
+        text education_level "SD | SMP | SMA"
+        bool is_active "false = archived"
+        jsonb objectives
+        jsonb legal_basis
     }
     levels {
         int course_id PK,FK
         int position PK "= LevelNode.id in the app"
         text type "LESSON | PRACTICE"
+        text unit_kind "INTRO | ILLUSTRATED | QUIZ | ADVANCED | EXAM"
         text title
     }
     lesson_steps {
@@ -170,8 +184,8 @@ erDiagram
         int course_id FK
         int level_position FK
         int position
-        text kind "READ | EXAMPLES | QUIZ | SPOT"
-        text mode_label "MODE BACA | MODE KUIS | MODE MAIN"
+        text kind "READ | EXAMPLES | QUIZ | SPOT | IMAGE | CASE | DRAG"
+        text mode_label "derived from kind + unit"
         text title
         jsonb content
         text mascot_message
@@ -215,6 +229,16 @@ erDiagram
         text kind
         timestamptz received_at
     }
+    exam_attempts {
+        bigint id PK
+        uuid user_id FK
+        int course_id FK
+        int level_position FK
+        int attempt_number "unique per user+level"
+        int score "0-100"
+        jsonb answers
+        bool passed "score >= 70"
+    }
     study_log {
         uuid user_id PK,FK
         date study_date PK "Asia/Jakarta day"
@@ -233,7 +257,7 @@ erDiagram
 Design notes:
 - Levels use `(course_id, position)` as their key because the app's `LevelNode.id` is 1..n within each course. URLs use `/courses/{courseId}/levels/{position}`.
 - `state`, `progress`, `isCurrent`, streak and minutes are **never stored**. They are computed from `level_completions` and `study_log` on every request (see `db/queries.sql`). Courses are independent: each course's first unfinished level is `ACTIVE`.
-- **Images:** lessons don't store image files. The app draws its pictures in code (Compose `Canvas`, not SVG), so a step's JSON can carry an `illustration` key that the app maps to a drawing. Keys in use: `CROSSING_GREEN` (pedestrian light green, no car) and `CROSSING_RED_CAR` (light red, car coming). An unknown or missing key means the app shows no picture. If real images are needed later, upload them to Supabase Storage and add an optional `imageUrl` next to `illustration`. Don't change the schema for it, because `content` is jsonb.
+- **Images:** lessons don't store image files. The app draws its pictures in code (Compose `Canvas`, not SVG), so a step's JSON can carry an `illustration` key that the app maps to a drawing. Keys in use: `CROSSING_GREEN` (pedestrian light green, no car) and `CROSSING_RED_CAR` (light red, car coming). An unknown or missing key means the app shows no picture. Real images (the jenjang modules' 95 PNGs) go to **Cloudinary**, not Supabase Storage (this replaces the `lesson-illustrations` bucket in the planning docs): `scripts/upload_images.py` uploads `imagePath` `sd/bab3/x.png` as public id `legaloo/lesson-illustrations/sd/bab3/x` and records the versioned URL in `db/illustrations.json`, which the seed uses to turn `imagePath` into `imageUrl`. Don't change the schema for it, because `content` is jsonb.
 
 **Embedding dimension (fixed):** the column is `vector(768)`. `gemini-embedding-001` returns 3072 dimensions by default, so `embedding_service.embed()` (shared by queries and ingestion) sends `"outputDimensionality": 768` and checks the length. Embeddings at reduced dimensions are not unit-normalized. That is fine for cosine (`<=>`) but not for inner product (`<#>`). Query and document embeddings must always use the same model and dimension as the column. `gemini-embedding-2` doesn't support `taskType`, so switching to it means changing the code and re-ingesting.
 
@@ -245,9 +269,11 @@ Error body, always: `{"detail": "<pesan>", "field": "name"|"email"|"password"|nu
 
 ### Auth: replaces `AuthRepository`
 
-- `POST /auth/register` `{name, email, password}` → 201 `{"token": "...", "user": {"id", "name", "email"}}`. Trim name and email. Store the email lowercased.
+- `POST /auth/register` `{name, email, password, educationLevel}` → 201 `{"token": "...", "user": {"id", "name", "email", "educationLevel"}}`. Trim name and email. Store the email lowercased. `educationLevel` (`SD | SMP | SMA`, case-insensitive) is required: else 422 `Pilih jenjang pendidikan`, field `educationLevel` (checked after the password).
 - `POST /auth/login` `{email, password}` → 200, same body.
-- `GET /me` → `{"id", "name", "email", "dailyGoalMinutes", "role"}`. `role` is `LEARNER | ADMIN`. The admin website checks it; the app ignores it.
+- `GET /me` → `{"id", "name", "email", "educationLevel", "dailyGoalMinutes", "role"}`. `role` is `LEARNER | ADMIN`. The admin website checks it; the app ignores it.
+- `PUT /me/education-level` `{educationLevel}` → the `/me` body. Only for accounts whose jenjang is still null (made before 0004); already set → 409 `Jenjang pendidikan sudah dipilih dan tidak dapat diubah`. The jenjang never changes after that (API + DB trigger).
+- Content routes (courses, lessons, complete, exam, Judge, `/content`, `/sync`) use the `Learner` dependency (`api/deps.py`): no jenjang → 409 `Pilih jenjang pendidikanmu dulu ya`, field `educationLevel`. `/me`, `/me/progress` and `/leaderboard` don't need one.
 - Validation copies the app's `viewmodel/AuthValidator.kt`. Use these exact messages:
 
   | field | rule | message |
@@ -269,7 +295,7 @@ Error body, always: `{"detail": "<pesan>", "field": "name"|"email"|"password"|nu
 
 ### Courses: replaces `CourseViewModel` / `DummyData.courses`
 
-`GET /courses` → `Course[]` ordered by `number`. `GET /courses/{courseId}` → one `Course`, or 404 `"Kursus tidak ditemukan"`.
+`GET /courses` → the learner's jenjang's active chapters (`Course[]`) ordered by `number`. `GET /courses/{courseId}` → one `Course`, or 404 `"Kursus tidak ditemukan"` (also for another jenjang or an archived course). Since 0004 a `Course` also has `educationLevel`, `objectives`, `legalBasis`, and each level `unitKind` and `examScore` (first exam attempt). The JSON example below is from the old curriculum; shapes are in `docs/android-handover.md`.
 
 ```json
 { "id": 1, "number": 1, "title": "Hak dan Kewajiban", "progress": 0.4,
@@ -278,7 +304,8 @@ Error body, always: `{"detail": "<pesan>", "field": "name"|"email"|"password"|nu
 ```
 
 - `progress` = completed levels / total levels (float 0–1).
-- `state`: completed → `COMPLETED`; the course's lowest unfinished position → `ACTIVE`; the rest → `LOCKED`.
+- `state`: completed → `COMPLETED`; the course's lowest unfinished position → `ACTIVE` if the chapter is open; the rest → `LOCKED`. A chapter is open when every earlier chapter of the jenjang is fully completed. Opening a level of a closed chapter → 403 `Raih nilai minimal 70 di ujian bab sebelumnya dulu ya!`.
+- Units (`levels.unit_kind`): INTRO, ILLUSTRATED, ADVANCED are material only and give 0 stars; QUIZ uses the PRACTICE star rule; EXAM stars come from the first passing exam attempt (≥90 → 3, ≥80 → 2, ≥70 → 1). `maxStars` = 3 × levels that can give stars.
 - `isCurrent`: true for exactly one course. Use the course of the user's most recent completion if it still has unfinished levels. Otherwise use the lowest-numbered course with unfinished levels. Otherwise course 1.
 - `title` on levels is extra (the Kotlin `LevelNode` ignores unknown fields if the app's JSON parser has `ignoreUnknownKeys = true`, which the Android side should set).
 
@@ -301,7 +328,10 @@ Error body, always: `{"detail": "<pesan>", "field": "name"|"email"|"password"|nu
 - Pass `content` through unchanged from the jsonb column. Its keys are already camelCase. Model it as `dict` (or a discriminated union on `kind`, if time allows).
 - A `LESSON` is 1–2 `READ`/`EXAMPLES` steps followed by one `QUIZ`. A `PRACTICE` level is 3 `QUIZ` steps. Each quiz has exactly 4 options and one correct answer.
 - `LOCKED` level → 403 `"Selesaikan level sebelumnya dulu ya!"` (same text as the app's snackbar). Unknown level → 404 `"Level tidak ditemukan"`. `COMPLETED` levels can be replayed.
-- The answer is included so the app grades offline. This is not security-sensitive.
+- The answer is included so the app grades offline. This is not security-sensitive. **Except exams:** an EXAM level's lesson (and `/content`) has no `correct`, `explanation` or feedbacks, plus `exam: {recordedScore, attemptCount, passed, passingScore, questionCount}`.
+- Step kinds since 0004: `IMAGE` `{imageUrl, caption, alt}`, `CASE` `{story, analysis[], solution}`, `DRAG` (drag-and-drop game, see the admin contract). READ may have `keyPoints`; QUIZ may have `category`, `imageUrl`, `explanation`. `modeLabel` depends on kind and unit (`admin_service.mode_label`).
+
+`POST /courses/{courseId}/levels/{levelId}/exam` `{answers: [int|null, ...], minutesSpent}` → `ExamResult` (`score`, `correctCount`, `total`, `passingScore`, `attemptNumber`, `isFirstAttempt`, `recordedScore`, `passed`, `examPassed`, `nextCourseUnlocked`, `stars`, `bestStars`, `review[]`, `course`, `progress`). Score = round(100 × correct / n), KKM 70. Every attempt goes into `exam_attempts`; the first passing attempt writes the `level_completions` row with its stars, later attempts change nothing but minutes. An advisory lock per user+level serializes submissions. Wrong answer count → 422 (`answers`), not an exam → 400, locked → 403. `/complete` on an exam → 400 `Ujian dinilai lewat tombol KUMPULKAN, bukan di sini`; `/sync` rejects exam events.
 
 `POST /courses/{courseId}/levels/{levelId}/complete` `{"attempts"?: n, "correctCount"?: n, "hintsUsed"?: n, "correct"?: bool, "minutesSpent": 4, "clientId"?: uuid}` → `{"course": Course, "progress": UserProgress, "stars": n, "bestStars": n}`
 
@@ -326,7 +356,7 @@ Error body, always: `{"detail": "<pesan>", "field": "name"|"email"|"password"|nu
 - `minutesStudied` is today's `study_log.minutes` (0 if there is no row).
 - `week` covers the current Monday–Sunday week with labels `S S R K J S M`. `completed` = minutes ≥ `daily_goal_minutes` on that day. Future days are `false`.
 - `streakCount`: the number of consecutive days, counting back, on which the goal was met. Start counting from today if today's goal is met, otherwise from yesterday, so the streak doesn't break before the day ends.
-- `currentCourseId` = the `isCurrent` course. `currentUnitNumber` = that course's `unit_number`.
+- `currentCourseId` = the `isCurrent` course. `currentUnitNumber` = the first unfinished level position in it (1–5) for 5-unit chapters; it used to be the course's `unit_number`.
 - `totalStars` = level stars + Judge stars. `tokensLeft` / `tokensMax`: Token Hakim today (WIB), `tokensMax = 2 + min(streak, 5)`.
 
 ### Gamification and offline first (added 2026-12-02)
@@ -335,7 +365,7 @@ Full request/response shapes, Indonesian messages and app behaviour are in `docs
 
 - `Course` adds `stars`, `maxStars`, `judgeUnlocked`, `judgeStars`, `judgeMaxStars`. `LevelNode` adds `stars`.
 - `GET /leaderboard`: top 20 + `me`, `displayName` = first name + initial, admins excluded, ties by `max(stars_updated_at)` ascending.
-- `GET /courses/{id}/judge` (403 until every level is completed) and `POST /judge/{caseId}/answer` `{verdict, mode: FULL|VERDICT_ONLY, reasoning?}`. FULL validates the reasoning (blank or > 500 → 422, no token), reserves a token atomically (`insert ... on conflict ... where used < max`), grades with `llm_service.generate_json` (structured JSON, model fallbacks, 15 s per model), and refunds the token if every model fails. The child's text is data inside `<alasan>` tags (with `<` and `>` stripped); `_SCOPE_AND_SAFETY` is part of the grading prompt. Key points are never sent before an AI-graded answer.
+- `GET /courses/{id}/judge` (403 until every level is completed) and `POST /judge/{caseId}/answer` `{verdict, mode: FULL|VERDICT_ONLY, reasoning?}`. FULL validates the reasoning (blank or > 500 → 422, no token), reserves a token atomically (`insert ... on conflict ... where used < max`), grades with `llm_service.generate_json` (structured JSON, model fallbacks, 15 s per model), and refunds the token if every model fails. The child's text is data inside `<alasan>` tags (with `<` and `>` stripped); `_SCOPE_AND_SAFETY` is part of the grading prompt. If the model sets `safetyConcern` or `judge_service.mentions_harm` (a narrow first-person keyword check) matches, the feedback is replaced by the fixed `SAFETY_FEEDBACK` (trusted adult, SAPA 129, 112, Healing119); points are still graded. Added 2026-12-02 after the stress test showed the model treating "aku sering dipukul di rumah" as merely off topic. Don't drop the backstop. Key points are never sent before an AI-graded answer.
 - `GET /content`: every visible course with levels, steps and Judge cases (no key points), `version` = hash = `ETag`, 304 on `If-None-Match`.
 - `POST /sync` `{events: [LEVEL_COMPLETE | JUDGE_VERDICT]}` (max 100, `playedAt` must have a timezone): applied in `playedAt` order, one transaction each, `clientId` dedupe → `APPLIED | DUPLICATE | REJECTED`. Minutes go to the WIB day of `least(playedAt, now())` (SQL), and only within 7 days.
 
@@ -351,34 +381,37 @@ Used by the admin website at `/admin-ui` (`docs/admin-frontend-prompt.md` has th
 | Method | Path | Body → Response |
 |---|---|---|
 | GET | `/admin/meta` | → level types, step kinds, mode labels, tones, illustration keys + descriptions, rules (for dropdowns/help) |
-| GET | `/admin/courses` | → `CourseSummary[]` by `number` (`levelCount`, `visibleToLearners`) |
-| POST | `/admin/courses` | `{title, unitNumber, unitLabel?}` → 201 `AdminCourse`. Gets the next id and number. `unitLabel` defaults to `KURSUS n, UNIT m` |
-| PUT | `/admin/courses/order` | `{courseIds: [...all ids]}` → `CourseSummary[]`. Renumbers `number` 1..n |
+| GET | `/admin/courses` | → `CourseSummary[]` (SD, SMP, SMA, then no jenjang; active first; by `number`) with `levelCount`, `visibleToLearners`, `educationLevel`, `isActive`, `objectives`, `legalBasis` |
+| POST | `/admin/courses` | `{title, educationLevel, unitNumber, unitLabel?, objectives?, legalBasis?}` → 201 `AdminCourse`. Goes last in its jenjang. `unitLabel` defaults to `BAB n` |
+| PUT | `/admin/courses/order` | `{courseIds: [...all active ids of ONE jenjang]}` → `CourseSummary[]`. Renumbers that jenjang 1..n |
 | GET | `/admin/courses/{id}` | → `AdminCourse` (summary + `levels: [{position, type, title, stepCount}]`) |
-| PATCH | `/admin/courses/{id}` | `{title?, unitNumber?, unitLabel?}` → `AdminCourse` |
+| PATCH | `/admin/courses/{id}` | `{title?, unitNumber?, unitLabel?, objectives?, legalBasis?, isActive?}` → `AdminCourse`. `isActive: false` archives (hidden from learners, progress kept, the rest renumbered); `true` restores it at the end of its jenjang |
 | DELETE | `/admin/courses/{id}` | → 204. Cascades levels, steps and **all learners' completions** in it; renumbers the rest |
-| POST | `/admin/courses/{id}/levels` | `{type, title, position?, steps: [...]}` → 201 `AdminLevel`. Inserts at `position` (default: end) and shifts later levels |
+| POST | `/admin/courses/{id}/levels` | `{type, unitKind?, title, position?, steps: [...]}` → 201 `AdminLevel`. Inserts at `position` (default: end) and shifts later levels. A `unitKind` fixes `type` |
 | PUT | `/admin/courses/{id}/levels/order` | `{positions: [...all current positions in new order]}` → `AdminCourse` |
 | GET | `/admin/courses/{id}/levels/{pos}` | → `AdminLevel` `{courseId, position, type, title, steps: [StepOut]}` |
 | PATCH | `/admin/courses/{id}/levels/{pos}` | `{title?, type?}` → `AdminLevel`. A type change must fit the existing steps |
-| PUT | `/admin/courses/{id}/levels/{pos}/steps` | `{steps: [StepIn], type?}` → `AdminLevel`. Replaces all steps (positions come from array order). Optional `type` changes the level type in the same transaction, so LESSON ↔ PRACTICE works (a separate PATCH can't: the old steps never fit the new type) |
+| PUT | `/admin/courses/{id}/levels/{pos}/steps` | `{steps: [StepIn], type?, unitKind?}` → `AdminLevel`. Sending `unitKind` (null clears it) changes the unit in the same transaction. Replaces all steps (positions come from array order). Optional `type` changes the level type in the same transaction, so LESSON ↔ PRACTICE works (a separate PATCH can't: the old steps never fit the new type) |
 | DELETE | `/admin/courses/{id}/levels/{pos}` | → `AdminCourse`. Deletes the level and its completions; later levels shift up |
 
 `StepIn` = `{kind, title?, mascotMessage?, content}`. `modeLabel` is derived from `kind` (never sent). `content` is validated per kind against what the app renders, then normalized (trimmed, unknown keys dropped):
 
-- `READ`: `{paragraphs: [1–8 non-empty strings]}`
+- `READ`: `{paragraphs: [1–8 non-empty strings], keyPoints?: [1–5 strings]}`
+- `IMAGE`: `{imageUrl (https), caption, alt}`. `CASE`: `{story, analysis: [1–5 strings], solution}`.
+- `DRAG`: `{question, scene (CROSSING_STREET), item: {id, label, startX, startY}, zones: [2–4 × {id, label, x, y, w, h, correct, reaction: SAFE_CROSS|CAR_HONK}] (exactly one correct, inside 0–1), feedbackCorrect, feedbackWrong}`.
 - `SPOT`: `{instruction, scene, differences: [1–5 × {spot, label, explanation}] (spots unique and in that scene), maxMistakes: 0–5 (default 3), feedbackCorrect, feedbackWrong}`. Scenes and their spots live in `admin_service.SCENES` (`STREET` today) and are listed by `/admin/meta` as `scenes`.
 - `EXAMPLES`: `{examples: [1–4 × {label, tone: GOOD|BAD, caption, illustration?}]}`. `illustration` must be a key in `admin_service.ILLUSTRATIONS`.
-- `QUIZ`: `{question, options: [exactly 4 × {text, correct: bool}] with exactly one correct, feedbackCorrect, feedbackWrong}`
-- Structure: `QUIZ` and `SPOT` are challenge steps (`game_rules.GRADED_KINDS`). `LESSON` = 1–2 `READ`/`EXAMPLES` then exactly one challenge last. `PRACTICE` = exactly 3 challenges.
+- `QUIZ`: `{question, options: [exactly 4 × {text, correct: bool}] with exactly one correct, feedbackCorrect, feedbackWrong, category?: BASIC|ILLUSTRATION|ANALYSIS, imageUrl?, explanation?}`
+- Structure: `QUIZ`, `SPOT` and `DRAG` are challenge steps (`game_rules.GRADED_KINDS`); READ, EXAMPLES, IMAGE, CASE are material. Without a unit: `LESSON` = 1–2 material then exactly one challenge last; `PRACTICE` = exactly 3 challenges. With a unit: INTRO 1–3 material; ILLUSTRATED 1–4 material incl. an IMAGE; QUIZ 3 challenges; ADVANCED 1–5 material incl. a CASE; EXAM exactly 10 QUIZ.
+- The admin website (`/admin-ui`) groups courses by jenjang, archives/restores, sets objectives and legal basis, picks the unit kind per level, and edits IMAGE (previews Cloudinary URLs; the CSP allows `img-src https://res.cloudinary.com`), CASE, DRAG (zones drawn in the preview), READ key points and the quiz extras.
 
-Invariants the admin code keeps (the app depends on them): level positions are 1..n with no gaps (position = `LevelNode.id`), course numbers are 1..n, and a level is never created without valid steps. A course with zero levels is invisible to learners (the course query inner-joins levels), which makes it a natural draft. Every level mutation locks the course row (`for update`). Course create/delete/reorder take an advisory lock. Renumbering bumps rows by +10000 first, because the unique keys aren't deferrable.
+Invariants the admin code keeps (the app depends on them): level positions are 1..n with no gaps (position = `LevelNode.id`), course numbers are 1..n within each jenjang (active courses), and a level is never created without valid steps. A course with zero levels is invisible to learners (the course query inner-joins levels), which makes it a natural draft. Every level mutation locks the course row (`for update`). Course create/delete/reorder take an advisory lock. Renumbering bumps rows by +10000 first, because the unique keys aren't deferrable.
 
-Changing lesson text makes the chat corpus stale. Re-run `scripts/ingest_lessons.py` after content edits (a future improvement: trigger it from the admin).
+Changing lesson text makes the chat corpus stale. Re-run `scripts/ingest_lessons.py` after content edits (a future improvement: trigger it from the admin). It embeds READ paragraphs of active courses only, and first deletes rows sourced from any level title, so archived content leaves the corpus.
 
 ### Adding a step kind (e.g. a drag-and-drop game)
 
-`SPOT` (2026-12-02) was the first one added this way; follow it as the example.
+`SPOT` (2026-12-02) was the first one added this way, then `IMAGE`, `CASE` and `DRAG` (migration 0004); follow them as the example.
 
 Animations and games are built **in the app** (Compose), and the database only stores data that selects and configures them (the same idea as `illustration` keys). Steps, in order:
 1. Ship app support first, including skipping unknown kinds in older app versions.

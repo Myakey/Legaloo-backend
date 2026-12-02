@@ -1,34 +1,83 @@
--- Reference queries (tested against schema.sql + seed.sql). Use them in repositories/ with asyncpg.
--- psql style: :'uid' is the user id. In asyncpg, replace with $1.
--- Rules: courses are independent (each course's first unfinished level is ACTIVE); levels unlock in order.
+-- Reference queries (tested against the Alembic schema + seed). course_repository runs the
+-- courses query with text(); there the binds are cast(:user_id as uuid), cast(:level as text)
+-- and cast(:course_id as int). psql style here: :'uid', :'level' (SD|SMP|SMA), :course_id
+-- (null for every course).
+-- Rules (2026-12-02): a learner sees only the active courses (chapters) of their jenjang that
+-- have levels. Levels unlock in order inside a chapter; chapter n opens once every earlier
+-- chapter of the jenjang is fully completed (for 5-unit chapters: its exam was passed).
 -- Current course = course of the most recent completion that still has unfinished levels,
--- else the lowest-numbered course with unfinished levels, else course 1.
+-- else the lowest-numbered course with unfinished levels, else the first chapter.
+-- Stars: only QUIZ and EXAM units (and old levels without a unit kind) can give stars.
+-- exam_score = the first exam attempt's score (the recorded score, never overwritten).
 
 -- courses for user
-with done as (
-  select course_id, level_position, completed_at from level_completions where user_id = :'uid'
+with vis as (
+  select c.* from courses c
+  where c.is_active and c.education_level = :'level'
+    and exists (select 1 from levels l where l.course_id = c.id)
+),
+done as (
+  select course_id, level_position, completed_at, stars from level_completions
+  where user_id = :'uid' and course_id in (select id from vis)
+),
+counts as (
+  select v.id, v.number,
+    (select count(*) from levels l where l.course_id = v.id) as n,
+    (select count(*) from done d where d.course_id = v.id) as n_done
+  from vis v
+),
+opened as (
+  select c.id, not exists (
+    select 1 from counts p where p.number < c.number and p.n_done < p.n) as is_open
+  from counts c
+),
+exam as (
+  select course_id, level_position, score from exam_attempts
+  where user_id = :'uid' and attempt_number = 1
+),
+judge as (
+  select j.course_id, count(*) as n, coalesce(sum(a.best_stars), 0) as s
+  from judge_cases j
+  left join judge_attempts a on a.case_id = j.id and a.user_id = :'uid'
+  group by j.course_id
 ),
 cur as (
   select coalesce(
-    (select d.course_id from done d
-       join (select course_id, count(*) n from levels group by course_id) t using (course_id)
-       where (select count(*) from done d2 where d2.course_id = d.course_id) < t.n
-       order by d.completed_at desc limit 1),
-    (select c.id from courses c where exists (select 1 from levels l where l.course_id=c.id
-        and not exists (select 1 from done d where d.course_id=l.course_id and d.level_position=l.position)) order by c.number limit 1),
-    (select min(id) from courses)) as course_id
+    (select d.course_id from done d join counts t on t.id = d.course_id
+       where t.n_done < t.n order by d.completed_at desc limit 1),
+    (select id from counts where n_done < n order by number limit 1),
+    (select id from vis order by number limit 1)) as course_id
 )
-select c.id, c.number, c.title, c.unit_label,
+select c.id, c.number, c.title, c.unit_number, c.unit_label, c.education_level,
+  c.objectives, c.legal_basis,
   round((count(d.level_position)::numeric / count(l.position)),2) as progress,
   c.id = (select course_id from cur) as is_current,
-  json_agg(json_build_object('id', l.position, 'type', l.type, 'state',
+  coalesce(sum(d.stars), 0) as stars,
+  count(*) filter (where l.unit_kind is null or l.unit_kind in ('QUIZ', 'EXAM')) as star_levels,
+  coalesce((select n from judge where judge.course_id = c.id), 0) as judge_case_count,
+  coalesce((select s from judge where judge.course_id = c.id), 0) as judge_stars,
+  json_agg(json_build_object('id', l.position, 'type', l.type, 'title', l.title,
+     'unit_kind', l.unit_kind, 'exam_score', e.score,
+     'stars', coalesce(d.stars, 0), 'state',
      case when d.level_position is not null then 'COMPLETED'
-          when l.position = (select min(l2.position) from levels l2 where l2.course_id=c.id
+          when o.is_open and l.position = (select min(l2.position) from levels l2 where l2.course_id=c.id
                and not exists (select 1 from done d3 where d3.course_id=l2.course_id and d3.level_position=l2.position)) then 'ACTIVE'
           else 'LOCKED' end) order by l.position) as levels
-from courses c join levels l on l.course_id=c.id
-left join done d on d.course_id=l.course_id and d.level_position=l.position
-group by c.id order by c.number;
+from vis c
+join levels l on l.course_id = c.id
+join opened o on o.id = c.id
+left join done d on d.course_id = l.course_id and d.level_position = l.position
+left join exam e on e.course_id = l.course_id and e.level_position = l.position
+  and l.unit_kind = 'EXAM'
+where (:course_id is null or c.id = :course_id)
+group by c.id, c.number, c.title, c.unit_number, c.unit_label, c.education_level,
+  c.objectives, c.legal_basis, o.is_open
+order by c.number;
+
+-- exam summary for one level: recorded score = attempt 1, passed = any attempt passed
+-- select (array_agg(score order by attempt_number))[1] as recorded_score, count(*) as attempts,
+--        coalesce(bool_or(passed), false) as passed
+-- from exam_attempts where user_id = :'uid' and course_id = :course_id and level_position = 5;
 
 -- streak
 with today as (select (now() at time zone 'Asia/Jakarta')::date d),

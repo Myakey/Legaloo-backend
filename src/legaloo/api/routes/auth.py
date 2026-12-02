@@ -1,6 +1,13 @@
 from fastapi import APIRouter
 
-from ...schemas.auth import AuthResponse, LoginRequest, MeResponse, RegisterRequest
+from ...schemas.auth import (
+    AuthResponse,
+    EducationLevelRequest,
+    LoginRequest,
+    MeResponse,
+    RegisterRequest,
+    UserOut,
+)
 from ...services import auth_service
 from ..deps import CurrentUser
 
@@ -20,9 +27,13 @@ async def login(req: LoginRequest) -> AuthResponse:
 @router.get("/me")
 async def me(user: CurrentUser) -> MeResponse:
     return MeResponse(
-        id=user.id,
-        name=user.name,
-        email=user.email,
+        **auth_service.user_out(user).model_dump(),
         daily_goal_minutes=user.daily_goal_minutes,
         role=user.role,
     )
+
+
+@router.put("/me/education-level")
+async def set_education_level(req: EducationLevelRequest, user: CurrentUser) -> UserOut:
+    """Only for accounts without a jenjang yet; 409 once it is set."""
+    return await auth_service.set_education_level(user, req)

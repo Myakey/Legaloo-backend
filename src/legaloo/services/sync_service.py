@@ -10,7 +10,7 @@
   than now, and only within the last 7 days.
 """
 
-from ..core.errors import AppError
+from ..core.errors import MSG_EXAM_OFFLINE, AppError
 from ..db import session
 from ..repositories import progress_repository
 from ..repositories.user_repository import UserRow
@@ -43,8 +43,9 @@ async def _apply(
                     minutes_spent=ev.minutes_spent,
                 )
                 stars, _ = await apply_completion(
-                    s, user, ev.course_id, ev.level_id, play, ev.played_at
-                )
+                    s, user, ev.course_id, ev.level_id, play, ev.played_at,
+                    exam_refusal=MSG_EXAM_OFFLINE,
+                )  # fmt: skip
             else:
                 stars = await judge_service.apply_verdict_only(
                     s, user, ev.case_id, ev.verdict

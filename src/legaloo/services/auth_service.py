@@ -3,10 +3,18 @@
 import re
 
 from ..core import security
-from ..core.errors import AppError
+from ..core.errors import MSG_LEVEL_ALREADY_SET, MSG_PICK_LEVEL, AppError
 from ..repositories import user_repository
 from ..repositories.user_repository import EmailTakenError, UserRow
-from ..schemas.auth import AuthResponse, LoginRequest, RegisterRequest, UserOut
+from ..schemas.auth import (
+    AuthResponse,
+    EducationLevelRequest,
+    LoginRequest,
+    RegisterRequest,
+    UserOut,
+)
+
+EDUCATION_LEVELS = ("SD", "SMP", "SMA")
 
 _NAME_RE = re.compile(r"^[A-Za-z .'-]+$")
 _EMAIL_RE = re.compile(r"^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$")
@@ -46,10 +54,25 @@ def validate_new_password(password: str) -> None:
         raise _invalid("Kata sandi harus berisi huruf dan angka", "password")
 
 
+def validate_education_level(value: str) -> str:
+    level = value.strip().upper()
+    if level not in EDUCATION_LEVELS:
+        raise _invalid(MSG_PICK_LEVEL, "educationLevel")
+    return level
+
+
+def user_out(user: UserRow) -> UserOut:
+    return UserOut(
+        id=user.id,
+        name=user.name,
+        email=user.email,
+        education_level=user.education_level,
+    )
+
+
 def _response(user: UserRow) -> AuthResponse:
     return AuthResponse(
-        token=security.create_access_token(user.id),
-        user=UserOut(id=user.id, name=user.name, email=user.email),
+        token=security.create_access_token(user.id), user=user_out(user)
     )
 
 
@@ -59,12 +82,13 @@ async def register(req: RegisterRequest) -> AuthResponse:
     validate_name(name)
     validate_email(email)
     validate_new_password(req.password)
+    level = validate_education_level(req.education_level)
 
     if await user_repository.get_by_email(email) is not None:
         raise AppError(409, MSG_EMAIL_TAKEN, "email")
     password_hash = await security.hash_password(req.password)
     try:
-        user = await user_repository.create(name, email, password_hash)
+        user = await user_repository.create(name, email, password_hash, level)
     except EmailTakenError:  # lost a race with a concurrent registration
         raise AppError(409, MSG_EMAIL_TAKEN, "email") from None
     return _response(user)
@@ -82,3 +106,14 @@ async def login(req: LoginRequest) -> AuthResponse:
     ):
         raise AppError(401, MSG_LOGIN_FAILED, None)
     return _response(user)
+
+
+async def set_education_level(user: UserRow, req: EducationLevelRequest) -> UserOut:
+    """One-time choice for accounts made before jenjang existed."""
+    level = validate_education_level(req.education_level)
+    if user.education_level is not None:
+        raise AppError(409, MSG_LEVEL_ALREADY_SET, "educationLevel")
+    updated = await user_repository.set_education_level(user.id, level)
+    if updated is None:  # set by a concurrent request
+        raise AppError(409, MSG_LEVEL_ALREADY_SET, "educationLevel")
+    return user_out(updated)

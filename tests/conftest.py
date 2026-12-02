@@ -28,12 +28,14 @@ from legaloo.db import session
 from legaloo.main import app
 from legaloo.repositories import (
     course_repository,
+    exam_repository,
     game_repository,
     lesson_repository,
     progress_repository,
     user_repository,
 )
 from legaloo.repositories.course_repository import CourseState, LevelState
+from legaloo.repositories.exam_repository import ExamSummary
 from legaloo.repositories.game_repository import JudgeCaseRow, RankRow
 from legaloo.repositories.lesson_repository import StepRow
 from legaloo.repositories.progress_repository import DayRow, StudyStats
@@ -66,10 +68,26 @@ def client() -> Iterator[TestClient]:
 
 # ---------------------------------------------------------------- fake repositories
 
+# A 5-unit chapter: unit kind per level (the level type follows from it).
+CHAPTER = ["INTRO", "ILLUSTRATED", "QUIZ", "ADVANCED", "EXAM"]
+UNIT_TYPE = {"QUIZ": "PRACTICE", "EXAM": "PRACTICE"}
+
+# id -> (title, unit_number, unit_label, level types, jenjang, unit kinds | None).
+# Courses 1 and 2 are old-style (no unit kinds); 10, 11 and 20 are 5-unit chapters.
 COURSES = {
-    1: ("Hak dan Kewajiban", 2, "KURSUS 1, UNIT 2", ["LESSON"] * 4 + ["PRACTICE"]),
-    2: ("Aturan Sekolah", 1, "KURSUS 2, UNIT 1", ["LESSON", "LESSON", "PRACTICE"]),
-}
+    1: ("Hak dan Kewajiban", 2, "KURSUS 1, UNIT 2", ["LESSON"] * 4 + ["PRACTICE"], "SD", None),
+    2: ("Aturan Sekolah", 1, "KURSUS 2, UNIT 1", ["LESSON", "LESSON", "PRACTICE"], "SD", None),
+    10: ("Mengenal Aturan", 1, "BAB 1", [UNIT_TYPE.get(k, "LESSON") for k in CHAPTER], "SD", CHAPTER),
+    11: ("Hak Anak", 1, "BAB 2", [UNIT_TYPE.get(k, "LESSON") for k in CHAPTER], "SD", CHAPTER),
+    20: ("Norma", 1, "BAB 1", [UNIT_TYPE.get(k, "LESSON") for k in CHAPTER], "SMP", CHAPTER),
+}  # fmt: skip
+EXAM_QUESTIONS = 10
+
+
+def exam_key(i: int) -> int:
+    """Correct option of fake exam question i (0-based)."""
+    return i % 4
+
 
 JUDGE_CASE = JudgeCaseRow(
     id=7,
@@ -95,6 +113,10 @@ class FakeDB:
     judge_best: dict[tuple[str, int], int] = field(default_factory=dict)
     tokens_used: dict[str, int] = field(default_factory=dict)
     claimed: set[tuple[str, Any]] = field(default_factory=set)
+    # (uid, course, pos) -> [(score, passed), ...] in attempt order
+    exams: dict[tuple[str, int, int], list[tuple[int, bool]]] = field(
+        default_factory=dict
+    )
     _clock: int = 0
 
     def complete(self, uid: str, course_id: int, pos: int, stars: int = 3) -> None:
@@ -112,63 +134,93 @@ class FakeDB:
     async def get_by_id(self, user_id: str) -> UserRow | None:
         return self.users.get(user_id)
 
-    async def create(self, name: str, email: str, password_hash: str) -> UserRow:
+    async def create(
+        self, name: str, email: str, password_hash: str, level: str | None = None
+    ) -> UserRow:
         if await self.get_by_email(email):
             raise EmailTakenError(email)
         uid = f"00000000-0000-4000-8000-{len(self.users):012d}"
-        self.users[uid] = UserRow(uid, name, email, password_hash, 10)
+        self.users[uid] = UserRow(uid, name, email, password_hash, 10, "LEARNER", level)
+        return self.users[uid]
+
+    async def set_education_level(self, uid: str, level: str) -> UserRow | None:
+        u = self.users[uid]
+        if u.education_level is not None:
+            return None
+        self.users[uid] = UserRow(*list(u.__dict__.values())[:6], level)
         return self.users[uid]
 
     # --- course_repository
-    def _courses(self, uid: str) -> list[CourseState]:
+    def _courses(self, uid: str, level: str | None) -> list[CourseState]:
+        """Mirrors db/queries.sql. Simplification: the chapter lock (a course opens
+        once every earlier course is done) applies only among 5-unit chapters, so
+        the old-style courses 1 and 2 stay independent as in the older tests."""
+        visible = {cid: c for cid, c in COURSES.items() if c[4] == level}
         done = {(c, p): t for (u, c, p), t in self.completions.items() if u == uid}
         unfinished = [
             cid
-            for cid, (_, _, _, types) in COURSES.items()
+            for cid, (_, _, _, types, _, _) in visible.items()
             if any((cid, i + 1) not in done for i in range(len(types)))
         ]
         recent = sorted(done.items(), key=lambda kv: -kv[1])
         current = next(
             (c for (c, _), _ in recent if c in unfinished),
-            unfinished[0] if unfinished else 1,
+            unfinished[0] if unfinished else next(iter(visible), 1),
         )
         out = []
-        for cid, (title, unit, label, types) in COURSES.items():
+        chapters_done = True  # every earlier 5-unit chapter of this jenjang done
+        for number, (cid, (title, unit, label, types, lvl, kinds)) in enumerate(
+            visible.items(), start=1
+        ):
+            is_open = chapters_done or kinds is None
             first_open = next(
                 (i + 1 for i in range(len(types)) if (cid, i + 1) not in done), None
             )
-            levels = [
-                LevelState(
-                    id=i + 1,
-                    type=t,
-                    title=f"Level {i + 1}",
-                    state="COMPLETED"
-                    if (cid, i + 1) in done
-                    else "ACTIVE"
-                    if i + 1 == first_open
-                    else "LOCKED",
-                    stars=self.stars.get((uid, cid, i + 1), 0),
+            levels = []
+            for i, t in enumerate(types):
+                kind = kinds[i] if kinds else None
+                tries = self.exams.get((uid, cid, i + 1), [])
+                levels.append(
+                    LevelState(
+                        id=i + 1,
+                        type=t,
+                        title=f"Level {i + 1}",
+                        state="COMPLETED"
+                        if (cid, i + 1) in done
+                        else "ACTIVE"
+                        if is_open and i + 1 == first_open
+                        else "LOCKED",
+                        stars=self.stars.get((uid, cid, i + 1), 0),
+                        unit_kind=kind,
+                        exam_score=tries[0][0] if kind == "EXAM" and tries else None,
+                    )
                 )
-                for i, t in enumerate(types)
-            ]
             n_done = sum(lv.state == "COMPLETED" for lv in levels)
+            if kinds:
+                chapters_done = chapters_done and n_done == len(levels)
             n_cases = int(JUDGE_CASE.course_id == cid)
+            star_levels = (
+                sum(k in ("QUIZ", "EXAM") for k in kinds) if kinds else len(types)
+            )
             out.append(
                 CourseState(
-                    cid, cid, title, unit, label, round(n_done / len(types), 2),
+                    cid, number, title, unit, label, round(n_done / len(types), 2),
                     cid == current, levels, sum(lv.stars for lv in levels),
                     n_cases, self.judge_best.get((uid, JUDGE_CASE.id), 0) * n_cases,
+                    lvl, [], [], star_levels,
                 )
             )  # fmt: skip
         return out
 
-    async def list_for_user(self, uid: str, session: Any = None) -> list[CourseState]:
-        return self._courses(uid)
+    async def list_for_user(
+        self, uid: str, level: str | None, session: Any = None
+    ) -> list[CourseState]:
+        return self._courses(uid, level)
 
     async def get_for_user(
-        self, uid: str, course_id: int, session: Any = None
+        self, uid: str, level: str | None, course_id: int, session: Any = None
     ) -> CourseState | None:
-        return next((c for c in self._courses(uid) if c.id == course_id), None)
+        return next((c for c in self._courses(uid, level) if c.id == course_id), None)
 
     # --- lesson_repository
     async def get_steps(
@@ -180,7 +232,10 @@ class FakeDB:
             "feedbackCorrect": "Benar!",
             "feedbackWrong": "Kurang tepat.",
         }
-        types = COURSES.get(course_id, ("", 0, "", []))[3]
+        course = COURSES.get(course_id, ("", 0, "", [], None, None))
+        types, kinds = course[3], course[5]
+        if kinds and pos <= len(kinds):
+            return self._chapter_steps(kinds[pos - 1], quiz)
         if pos <= len(types) and types[pos - 1] == "PRACTICE":
             return [
                 StepRow(i, "QUIZ", "MODE KUIS", None, "Pilih jawabanmu!", quiz)
@@ -192,6 +247,68 @@ class FakeDB:
             ),
             StepRow(2, "QUIZ", "MODE KUIS", None, "Pilih jawabanmu!", quiz),
         ]
+
+    @staticmethod
+    def _chapter_steps(kind: str, quiz: dict[str, Any]) -> list[StepRow]:
+        read = StepRow(1, "READ", "MATERI", "Judul", None, {"paragraphs": ["a"]})
+        image = {"imageUrl": "https://x/a.png", "caption": "c", "alt": "a"}
+        case = {"story": "s", "analysis": ["a"], "solution": "x"}
+        drag = {"question": "Tarik!", "scene": "CROSSING_STREET", "zones": []}
+        if kind == "INTRO":
+            return [read]
+        if kind == "ILLUSTRATED":
+            return [read, StepRow(2, "IMAGE", "ILUSTRASI", None, None, image)]
+        if kind == "ADVANCED":
+            return [read, StepRow(2, "CASE", "CONTOH KASUS", None, None, case)]
+        if kind == "QUIZ":
+            return [
+                StepRow(1, "QUIZ", "KUIS", None, None, quiz),
+                StepRow(2, "DRAG", "MODE MAIN", None, None, drag),
+                StepRow(3, "QUIZ", "KUIS", None, None, quiz),
+            ]
+        return [  # EXAM
+            StepRow(
+                i + 1,
+                "QUIZ",
+                "KUIS",
+                None,
+                None,
+                {
+                    "question": f"Soal {i + 1}?",
+                    "category": "BASIC",
+                    "options": [
+                        {"text": str(j), "correct": j == exam_key(i)} for j in range(4)
+                    ],
+                    "explanation": f"Pembahasan {i + 1}",
+                    "feedbackCorrect": "Benar!",
+                    "feedbackWrong": "Kurang tepat.",
+                },
+            )
+            for i in range(EXAM_QUESTIONS)
+        ]
+
+    # --- exam_repository
+    async def exam_summary(
+        self, uid: str, course_id: int, pos: int, session: Any = None
+    ) -> ExamSummary:
+        tries = self.exams.get((uid, course_id, pos), [])
+        return ExamSummary(
+            tries[0][0] if tries else None, len(tries), any(p for _, p in tries)
+        )
+
+    async def exam_lock(self, *_: Any) -> None:
+        return None
+
+    async def add_attempt(
+        self, s: Any, uid: str, course_id: int, pos: int, attempt: int, score: int,
+        correct: int, total: int, answers: Any, passed: bool, minutes: int,
+    ) -> None:  # fmt: skip
+        tries = self.exams.setdefault((uid, course_id, pos), [])
+        assert attempt == len(tries) + 1
+        tries.append((score, passed))
+
+    async def add_minutes(self, s: Any, uid: str, minutes: int) -> None:
+        self.minutes_today[uid] = self.minutes_today.get(uid, 0) + minutes
 
     # --- progress_repository
     async def get_stats(self, uid: str) -> StudyStats:
@@ -274,7 +391,7 @@ class FakeDB:
 def fake_db(monkeypatch: pytest.MonkeyPatch) -> FakeDB:
     db = FakeDB()
     db.users[BUDI_ID] = UserRow(
-        BUDI_ID, "Budi Santoso", "budi@legaloo.id", BUDI_HASH, 10
+        BUDI_ID, "Budi Santoso", "budi@legaloo.id", BUDI_HASH, 10, "LEARNER", "SD"
     )
     db.complete(BUDI_ID, 2, 1)
     db.complete(BUDI_ID, 1, 1)
@@ -282,8 +399,12 @@ def fake_db(monkeypatch: pytest.MonkeyPatch) -> FakeDB:
     db.minutes_today[BUDI_ID] = 6
     db.past_streak[BUDI_ID] = 7
 
-    for name in ("get_by_email", "get_by_id", "create"):
+    for name in ("get_by_email", "get_by_id", "create", "set_education_level"):
         monkeypatch.setattr(user_repository, name, getattr(db, name))
+    monkeypatch.setattr(exam_repository, "summary", db.exam_summary)
+    monkeypatch.setattr(exam_repository, "lock", db.exam_lock)
+    monkeypatch.setattr(exam_repository, "add_attempt", db.add_attempt)
+    monkeypatch.setattr(progress_repository, "add_minutes", db.add_minutes)
     for name in ("list_for_user", "get_for_user"):
         monkeypatch.setattr(course_repository, name, getattr(db, name))
     monkeypatch.setattr(lesson_repository, "get_steps", db.get_steps)

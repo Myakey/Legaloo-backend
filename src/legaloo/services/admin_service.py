@@ -35,17 +35,47 @@ from ..schemas.admin import (
     StepIn,
     StepOut,
 )
-from .game_rules import GRADED_KINDS
+from .game_rules import GRADED_KINDS, UNIT_KINDS
 
 LEVEL_TYPES = ("LESSON", "PRACTICE")
-STEP_KINDS = ("READ", "EXAMPLES", "QUIZ", "SPOT")
+EDUCATION_LEVELS = ("SD", "SMP", "SMA")
+STEP_KINDS = ("READ", "EXAMPLES", "QUIZ", "SPOT", "IMAGE", "CASE", "DRAG")
+# Steps that only show material (no answer to give).
+CONTENT_KINDS = ("READ", "EXAMPLES", "IMAGE", "CASE")
+# Base label per kind. Inside a 5-unit chapter some labels follow the unit or the
+# question category (see mode_label), matching materi-seed.json.
 MODE_LABELS = {
     "READ": "MODE BACA",
     "EXAMPLES": "MODE BACA",
     "QUIZ": "MODE KUIS",
     "SPOT": "MODE MAIN",
+    "DRAG": "MODE MAIN",
+    "IMAGE": "ILUSTRASI",
+    "CASE": "CONTOH KASUS",
 }
 EXAMPLE_TONES = ("GOOD", "BAD")
+QUIZ_CATEGORIES = {
+    "BASIC": "Dasar",
+    "ILLUSTRATION": "Ilustrasi",
+    "ANALYSIS": "Analisis",
+}
+
+# Each unit of a 5-unit chapter has a fixed level type.
+UNIT_TYPES = {
+    "INTRO": "LESSON",
+    "ILLUSTRATED": "LESSON",
+    "QUIZ": "PRACTICE",
+    "ADVANCED": "LESSON",
+    "EXAM": "PRACTICE",
+}
+UNIT_LABELS = {
+    "INTRO": "Unit 1: Penjelasan dasar",
+    "ILLUSTRATED": "Unit 2: Penjelasan + ilustrasi",
+    "QUIZ": "Unit 3: Kuis singkat",
+    "ADVANCED": "Unit 4: Materi lanjutan + kasus",
+    "EXAM": "Unit 5: Ujian bab",
+}
+EXAM_QUESTIONS = 10
 
 # Keys the Android app maps to its own Compose Canvas drawings. Add a key here
 # only after the app can draw it; unknown keys are rejected.
@@ -73,6 +103,18 @@ SCENES: dict[str, dict[str, object]] = {
     },
 }
 
+# Scenes for DRAG steps: the child drags `item` onto one of the zones. The app
+# draws the scene and plays each zone's reaction. Add keys only after the app
+# can draw/play them; unknown keys are rejected.
+DRAG_SCENES = {
+    "CROSSING_STREET": "Jalan raya dengan zebra cross dan mobil yang lewat",
+}
+DRAG_REACTIONS = {
+    "SAFE_CROSS": "Tokoh menyeberang dengan aman",
+    "CAR_HONK": "Mobil membunyikan klakson (tempat berbahaya)",
+}
+MAX_ZONES = 4
+
 QUIZ_OPTIONS = 4
 MAX_DIFFERENCES = 5
 MAX_MISTAKES = 5
@@ -84,9 +126,21 @@ MAX_PARAGRAPHS = 8
 MAX_EXAMPLES = 4
 
 RULES = {
-    "LESSON": "1-2 langkah READ/EXAMPLES, lalu tepat 1 tantangan (QUIZ atau SPOT) di akhir.",
-    "PRACTICE": "Tepat 3 tantangan (QUIZ atau SPOT).",
-    "QUIZ": f"Tepat {QUIZ_OPTIONS} pilihan jawaban, tepat 1 yang benar.",
+    "LESSON": "Tanpa unit: 1-2 langkah materi, lalu tepat 1 tantangan (QUIZ/SPOT/DRAG) "
+    "di akhir.",
+    "PRACTICE": "Tanpa unit: tepat 3 tantangan (QUIZ/SPOT/DRAG).",
+    "INTRO": "Unit 1: 1-3 langkah materi (READ/EXAMPLES/IMAGE/CASE), tanpa tantangan. "
+    "Tidak memberi bintang.",
+    "ILLUSTRATED": "Unit 2: 1-4 langkah materi, minimal 1 IMAGE. Tidak memberi bintang.",
+    "QUIZ": "Unit 3: tepat 3 tantangan (QUIZ/SPOT/DRAG). Bintang dari jawaban benar.",
+    "ADVANCED": "Unit 4: 1-5 langkah materi, minimal 1 CASE. Tidak memberi bintang.",
+    "EXAM": f"Unit 5: tepat {EXAM_QUESTIONS} QUIZ, dinilai server (KKM 70). "
+    "Kunci jawaban tidak dikirim ke aplikasi.",
+    "DRAG": "Tarik 1 tokoh ke salah satu zona. Koordinat 0-1 dari lebar/tinggi adegan; "
+    "tepat 1 zona benar.",
+    "jenjang": "Setiap kursus milik 1 jenjang (SD/SMP/SMA) dan hanya tampil untuk "
+    "pelajar jenjang itu. Bab terbuka berurutan.",
+    "QUIZ_STEP": f"Tepat {QUIZ_OPTIONS} pilihan jawaban, tepat 1 yang benar.",
     "SPOT": f"Pilih 1 adegan dan 1-{MAX_DIFFERENCES} perbedaan. Gambar kanan melanggar "
     "aturan di setiap perbedaan. Anak harus menemukan semuanya.",
     "position": "Posisi level = nomor level di aplikasi (1, 2, 3, ...). "
@@ -133,13 +187,127 @@ def _dict(value: Any, field: str) -> dict[str, Any]:
     return value
 
 
+def _number01(value: Any, field: str, label: str) -> float:
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        raise _bad(f"{label} harus angka 0-1", field)
+    if not 0 <= value <= 1:
+        raise _bad(f"{label} harus angka 0-1", field)
+    return float(value)
+
+
+def _image_url(value: Any, field: str, *, required: bool) -> str | None:
+    if not required and (value is None or value == ""):
+        return None
+    url = _text(value, field, max_len=500, label="URL gambar")
+    if not url.startswith("https://"):
+        raise _bad("URL gambar harus diawali https://", field)
+    return url
+
+
+def _texts(
+    value: Any, field: str, label: str, lo: int, hi: int, max_len: int
+) -> list[str]:
+    items = _list(value, field, label, lo, hi)
+    return [
+        _text(x, f"{field}.{i}", max_len=max_len, label=label)
+        for i, x in enumerate(items)
+    ]
+
+
 def _check_read(c: dict[str, Any], f: str) -> dict[str, Any]:
-    paras = _list(c.get("paragraphs"), f"{f}.paragraphs", "Paragraf", 1, MAX_PARAGRAPHS)
+    out: dict[str, Any] = {
+        "paragraphs": _texts(
+            c.get("paragraphs"), f"{f}.paragraphs", "Paragraf", 1, MAX_PARAGRAPHS,
+            MAX_TEXT,
+        )
+    }  # fmt: skip
+    if c.get("keyPoints"):
+        out["keyPoints"] = _texts(
+            c["keyPoints"], f"{f}.keyPoints", "Poin kunci", 1, 5, 200
+        )
+    return out
+
+
+def _check_image(c: dict[str, Any], f: str) -> dict[str, Any]:
     return {
-        "paragraphs": [
-            _text(p, f"{f}.paragraphs.{i}", label="Paragraf")
-            for i, p in enumerate(paras)
-        ]
+        "imageUrl": _image_url(c.get("imageUrl"), f"{f}.imageUrl", required=True),
+        "caption": _text(
+            c.get("caption"), f"{f}.caption", max_len=200, label="Keterangan"
+        ),
+        "alt": _text(c.get("alt"), f"{f}.alt", max_len=600, label="Teks alternatif"),
+    }
+
+
+def _check_case(c: dict[str, Any], f: str) -> dict[str, Any]:
+    return {
+        "story": _text(c.get("story"), f"{f}.story", label="Cerita kasus"),
+        "analysis": _texts(c.get("analysis"), f"{f}.analysis", "Analisis", 1, 5, 400),
+        "solution": _text(
+            c.get("solution"), f"{f}.solution", label="Kesimpulan solusi"
+        ),
+    }
+
+
+def _feedbacks(c: dict[str, Any], f: str) -> dict[str, str]:
+    return {
+        "feedbackCorrect": _text(
+            c.get("feedbackCorrect"), f"{f}.feedbackCorrect", label="Umpan balik benar"
+        ),
+        "feedbackWrong": _text(
+            c.get("feedbackWrong"), f"{f}.feedbackWrong", label="Umpan balik salah"
+        ),
+    }
+
+
+def _check_drag(c: dict[str, Any], f: str) -> dict[str, Any]:
+    scene = c.get("scene")
+    if scene not in DRAG_SCENES:
+        raise _bad("Adegan tidak dikenal", f"{f}.scene")
+    it = _dict(c.get("item"), f"{f}.item")
+    item = {
+        "id": _text(it.get("id"), f"{f}.item.id", max_len=40, label="ID tokoh"),
+        "label": _text(
+            it.get("label"), f"{f}.item.label", max_len=40, label="Nama tokoh"
+        ),
+        "startX": _number01(it.get("startX"), f"{f}.item.startX", "Posisi X"),
+        "startY": _number01(it.get("startY"), f"{f}.item.startY", "Posisi Y"),
+    }
+    raw_zones = _list(c.get("zones"), f"{f}.zones", "Zona", 2, MAX_ZONES)
+    zones, ids = [], set()
+    for i, raw in enumerate(raw_zones):
+        zf = f"{f}.zones.{i}"
+        z = _dict(raw, zf)
+        zid = _text(z.get("id"), f"{zf}.id", max_len=40, label="ID zona")
+        if zid in ids:
+            raise _bad("ID zona tidak boleh dobel", f"{zf}.id")
+        ids.add(zid)
+        label = z.get("label") or ""
+        if not isinstance(label, str) or len(label.strip()) > 40:
+            raise _bad("Label zona maksimal 40 karakter", f"{zf}.label")
+        x, y = (_number01(z.get(k), f"{zf}.{k}", k.upper()) for k in ("x", "y"))
+        w, h = (_number01(z.get(k), f"{zf}.{k}", k.upper()) for k in ("w", "h"))
+        if w <= 0 or h <= 0 or x + w > 1.0001 or y + h > 1.0001:
+            raise _bad("Zona harus berada di dalam adegan", zf)
+        if not isinstance(z.get("correct"), bool):
+            raise _bad("Tandai benar atau salah", f"{zf}.correct")
+        if z.get("reaction") not in DRAG_REACTIONS:
+            raise _bad("Reaksi tidak dikenal", f"{zf}.reaction")
+        zones.append(
+            {
+                "id": zid, "label": label.strip(), "x": x, "y": y, "w": w, "h": h,
+                "correct": z["correct"], "reaction": z["reaction"],
+            }
+        )  # fmt: skip
+    if sum(z["correct"] for z in zones) != 1:
+        raise _bad("Harus ada tepat 1 zona yang benar", f"{f}.zones")
+    return {
+        "question": _text(
+            c.get("question"), f"{f}.question", max_len=300, label="Instruksi"
+        ),
+        "scene": scene,
+        "item": item,
+        "zones": zones,
+        **_feedbacks(c, f),
     }
 
 
@@ -185,18 +353,27 @@ def _check_quiz(c: dict[str, Any], f: str) -> dict[str, Any]:
         )
     if sum(o["correct"] for o in options) != 1:
         raise _bad("Harus ada tepat 1 jawaban yang benar", f"{f}.options")
-    return {
+    out: dict[str, Any] = {
         "question": _text(
             c.get("question"), f"{f}.question", max_len=300, label="Pertanyaan"
         ),
         "options": options,
-        "feedbackCorrect": _text(
-            c.get("feedbackCorrect"), f"{f}.feedbackCorrect", label="Umpan balik benar"
-        ),
-        "feedbackWrong": _text(
-            c.get("feedbackWrong"), f"{f}.feedbackWrong", label="Umpan balik salah"
-        ),
+        **_feedbacks(c, f),
     }
+    category = c.get("category")
+    if category not in (None, ""):
+        if category not in QUIZ_CATEGORIES:
+            raise _bad("Kategori soal tidak dikenal", f"{f}.category")
+        out["category"] = category
+    url = _image_url(c.get("imageUrl"), f"{f}.imageUrl", required=False)
+    if url:
+        out["imageUrl"] = url
+    explanation = _optional_text(
+        c.get("explanation"), f"{f}.explanation", MAX_TEXT, "Pembahasan"
+    )
+    if explanation:
+        out["explanation"] = explanation
+    return out
 
 
 def _check_spot(c: dict[str, Any], f: str) -> dict[str, Any]:
@@ -256,10 +433,23 @@ _CONTENT_CHECKS = {
     "EXAMPLES": _check_examples,
     "QUIZ": _check_quiz,
     "SPOT": _check_spot,
+    "IMAGE": _check_image,
+    "CASE": _check_case,
+    "DRAG": _check_drag,
 }
 
 
-def validate_step(step: StepIn, field: str) -> StepData:
+def mode_label(kind: str, content: dict[str, Any], unit_kind: str | None) -> str:
+    """The header label the app shows above a step. Never sent by the admin."""
+    if unit_kind is not None:
+        if kind == "READ":
+            return "MATERI LANJUTAN" if unit_kind == "ADVANCED" else "MATERI"
+        if kind == "QUIZ":
+            return "ANALISIS" if content.get("category") == "ANALYSIS" else "KUIS"
+    return MODE_LABELS[kind]
+
+
+def validate_step(step: StepIn, field: str, unit_kind: str | None = None) -> StepData:
     if step.kind not in STEP_KINDS:
         raise _bad("Jenis langkah tidak dikenal", f"{field}.kind")
     content = _CONTENT_CHECKS[step.kind](
@@ -267,7 +457,7 @@ def validate_step(step: StepIn, field: str) -> StepData:
     )
     return StepData(
         kind=step.kind,
-        mode_label=MODE_LABELS[step.kind],
+        mode_label=mode_label(step.kind, content, unit_kind),
         title=_optional_text(step.title, f"{field}.title", MAX_TITLE, "Judul"),
         mascot_message=_optional_text(
             step.mascot_message, f"{field}.mascotMessage", MAX_MASCOT, "Pesan maskot"
@@ -277,7 +467,34 @@ def validate_step(step: StepIn, field: str) -> StepData:
     )
 
 
-def check_structure(level_type: str, kinds: list[str], field: str = "steps") -> None:
+def _check_unit(unit_kind: str, kinds: list[str], field: str) -> None:
+    graded = [k in GRADED_KINDS for k in kinds]
+    material = [k in CONTENT_KINDS for k in kinds]
+    label = UNIT_LABELS[unit_kind]
+    if unit_kind == "QUIZ":
+        if len(kinds) != 3 or not all(graded):
+            raise _bad(f"{label} harus berisi tepat 3 tantangan (kuis/game)", field)
+    elif unit_kind == "EXAM":
+        if len(kinds) != EXAM_QUESTIONS or any(k != "QUIZ" for k in kinds):
+            raise _bad(f"{label} harus berisi tepat {EXAM_QUESTIONS} soal QUIZ", field)
+    else:
+        hi = {"INTRO": 3, "ILLUSTRATED": 4, "ADVANCED": 5}[unit_kind]
+        if not 1 <= len(kinds) <= hi or not all(material):
+            raise _bad(f"{label} harus berisi 1-{hi} langkah materi, tanpa kuis", field)
+        need = {"ILLUSTRATED": "IMAGE", "ADVANCED": "CASE"}.get(unit_kind)
+        if need and need not in kinds:
+            raise _bad(f"{label} harus punya minimal 1 langkah {need}", field)
+
+
+def check_structure(
+    level_type: str,
+    kinds: list[str],
+    field: str = "steps",
+    unit_kind: str | None = None,
+) -> None:
+    if unit_kind is not None:
+        _check_unit(unit_kind, kinds, field)
+        return
     graded = [k in GRADED_KINDS for k in kinds]
     if level_type == "PRACTICE":
         if len(kinds) != 3 or not all(graded):
@@ -285,7 +502,12 @@ def check_structure(level_type: str, kinds: list[str], field: str = "steps") -> 
                 "Level latihan harus berisi tepat 3 tantangan (kuis/game)", field
             )
         return
-    if not 2 <= len(kinds) <= 3 or not graded[-1] or any(graded[:-1]):
+    if (
+        not 2 <= len(kinds) <= 3
+        or not graded[-1]
+        or any(graded[:-1])
+        or any(k not in CONTENT_KINDS for k in kinds[:-1])
+    ):
         raise _bad(
             "Level pelajaran: 1-2 materi (READ/EXAMPLES), lalu 1 tantangan "
             "(kuis/game) di akhir",
@@ -293,15 +515,42 @@ def check_structure(level_type: str, kinds: list[str], field: str = "steps") -> 
         )
 
 
-def validate_steps(level_type: str, steps: list[StepIn]) -> list[StepData]:
-    data = [validate_step(st, f"steps.{i}") for i, st in enumerate(steps)]
-    check_structure(level_type, [d.kind for d in data])
+def validate_steps(
+    level_type: str, steps: list[StepIn], unit_kind: str | None = None
+) -> list[StepData]:
+    data = [validate_step(st, f"steps.{i}", unit_kind) for i, st in enumerate(steps)]
+    check_structure(level_type, [d.kind for d in data], unit_kind=unit_kind)
     return data
 
 
 def _level_type(value: Any) -> str:
     if value not in LEVEL_TYPES:
         raise _bad("Jenis level harus LESSON atau PRACTICE", "type")
+    return value
+
+
+def _unit_kind(value: Any) -> str | None:
+    if value in (None, ""):
+        return None
+    if value not in UNIT_KINDS:
+        raise _bad("Jenis unit tidak dikenal", "unitKind")
+    return value
+
+
+def _type_for(level_type: Any, unit_kind: str | None) -> str:
+    """A unit kind fixes the level type; without one the admin picks it."""
+    if unit_kind is None:
+        return _level_type(level_type)
+    if level_type not in (None, "", UNIT_TYPES[unit_kind]):
+        raise _bad(
+            f"{UNIT_LABELS[unit_kind]} harus berjenis {UNIT_TYPES[unit_kind]}", "type"
+        )
+    return UNIT_TYPES[unit_kind]
+
+
+def _education_level(value: Any) -> str:
+    if value not in EDUCATION_LEVELS:
+        raise _bad("Pilih jenjang SD, SMP atau SMA", "educationLevel")
     return value
 
 
@@ -321,8 +570,14 @@ def _summary(c: CourseRow) -> dict[str, Any]:
         "title": c.title,
         "unit_number": c.unit_number,
         "unit_label": c.unit_label,
+        "education_level": c.education_level,
+        "is_active": c.is_active,
+        "objectives": c.objectives,
+        "legal_basis": c.legal_basis,
         "level_count": len(c.levels),
-        "visible_to_learners": bool(c.levels),
+        "visible_to_learners": bool(
+            c.levels and c.is_active and c.education_level is not None
+        ),
     }
 
 
@@ -333,6 +588,7 @@ def _course_out(c: CourseRow) -> AdminCourse:
             LevelSummary(
                 position=lv.position,
                 type=lv.type,
+                unit_kind=lv.unit_kind,
                 title=lv.title,
                 step_count=lv.step_count,
             )
@@ -353,6 +609,7 @@ async def _level_out(course_id: int, position: int, s: Any = None) -> AdminLevel
         course_id=course_id,
         position=position,
         type=level.type,
+        unit_kind=level.unit_kind,
         title=level.title,
         steps=[
             StepOut(
@@ -372,8 +629,18 @@ async def _level_out(course_id: int, position: int, s: Any = None) -> AdminLevel
 
 
 def meta() -> AdminMeta:
+    def pairs(d: dict[str, str]) -> list[IllustrationOut]:
+        return [IllustrationOut(key=k, description=v) for k, v in d.items()]
+
     return AdminMeta(
+        education_levels=list(EDUCATION_LEVELS),
         level_types=list(LEVEL_TYPES),
+        unit_kinds=pairs(UNIT_LABELS),
+        unit_types=UNIT_TYPES,
+        quiz_categories=pairs(QUIZ_CATEGORIES),
+        drag_scenes=pairs(DRAG_SCENES),
+        drag_reactions=pairs(DRAG_REACTIONS),
+        exam_questions=EXAM_QUESTIONS,
         step_kinds=list(STEP_KINDS),
         mode_labels=MODE_LABELS,
         example_tones=list(EXAMPLE_TONES),
@@ -406,10 +673,24 @@ async def get_course(course_id: int) -> AdminCourse:
     return _course_out(c)
 
 
+def _course_texts(value: list[str], field: str, label: str) -> list[str]:
+    if not value:
+        return []
+    return _texts(value, field, label, 0, 10, 300)
+
+
 async def create_course(req: CourseCreate) -> AdminCourse:
     title = _text(req.title, "title", max_len=MAX_TITLE, label="Judul kursus")
+    level = _education_level(req.education_level)
     label = _optional_text(req.unit_label, "unitLabel", 60, "Label unit")
-    c = await repo.create_course(title, _unit_number(req.unit_number), label)
+    c = await repo.create_course(
+        title,
+        _unit_number(req.unit_number),
+        label,
+        level,
+        _course_texts(req.objectives, "objectives", "Tujuan"),
+        _course_texts(req.legal_basis, "legalBasis", "Dasar hukum"),
+    )
     return _course_out(c)
 
 
@@ -425,6 +706,14 @@ async def update_course(course_id: int, req: CourseUpdate) -> AdminCourse:
         values["unit_label"] = _text(
             req.unit_label, "unitLabel", max_len=60, label="Label unit"
         )
+    if req.objectives is not None:
+        values["objectives"] = _course_texts(req.objectives, "objectives", "Tujuan")
+    if req.legal_basis is not None:
+        values["legal_basis"] = _course_texts(
+            req.legal_basis, "legalBasis", "Dasar hukum"
+        )
+    if req.is_active is not None:
+        values["is_active"] = req.is_active
     c = await repo.update_course(course_id, values)
     if c is None:
         raise AppError(404, MSG_COURSE_NOT_FOUND)
@@ -438,7 +727,10 @@ async def delete_course(course_id: int) -> None:
 
 async def reorder_courses(ordered_ids: list[int]) -> list[CourseSummary]:
     if await repo.reorder_courses(ordered_ids) is not None:
-        raise _bad("Urutan harus memuat semua kursus tepat satu kali", "courseIds")
+        raise _bad(
+            "Urutan harus memuat semua kursus aktif dari satu jenjang tepat satu kali",
+            "courseIds",
+        )
     return await list_courses()
 
 
@@ -454,16 +746,19 @@ def _has_level(course: CourseRow, position: int) -> None:
 
 
 async def create_level(course_id: int, req: LevelCreate) -> AdminLevel:
-    level_type = _level_type(req.type)
+    unit_kind = _unit_kind(req.unit_kind)
+    level_type = _type_for(req.type, unit_kind)
     title = _text(req.title, "title", max_len=MAX_TITLE, label="Judul level")
-    steps = validate_steps(level_type, req.steps)
+    steps = validate_steps(level_type, req.steps, unit_kind)
     async with session.transaction() as s:
         course = await _locked_course(s, course_id)
         last = len(course.levels) + 1
         position = last if req.position is None else req.position
         if not 1 <= position <= last:
             raise _bad(f"Posisi harus 1-{last}", "position")
-        await repo.create_level(s, course_id, position, level_type, title, steps)
+        await repo.create_level(
+            s, course_id, position, level_type, title, steps, unit_kind
+        )
         return await _level_out(course_id, position, s)
 
 
@@ -479,30 +774,50 @@ async def update_level(course_id: int, position: int, req: LevelUpdate) -> Admin
         )
     async with session.transaction() as s:
         course = await _locked_course(s, course_id)
-        _has_level(course, position)
-        if req.type is not None:
-            values["type"] = _level_type(req.type)
+        level = next((lv for lv in course.levels if lv.position == position), None)
+        if level is None:
+            raise AppError(404, MSG_LEVEL_NOT_FOUND)
+        unit_kind = level.unit_kind
+        if "unit_kind" in req.model_fields_set:
+            unit_kind = _unit_kind(req.unit_kind)
+        if req.type is not None or unit_kind != level.unit_kind:
+            new_type = _type_for(
+                req.type or (None if unit_kind else level.type), unit_kind
+            )
             kinds = [st.kind for st in await repo.get_steps(course_id, position, s)]
             try:
-                check_structure(values["type"], kinds, "type")
+                check_structure(new_type, kinds, "type", unit_kind)
             except AppError as e:
                 raise _bad(f"Ubah langkah-langkahnya dulu. {e.detail}", "type") from e
+            values["type"] = new_type
+            values["unit_kind"] = unit_kind
         await repo.update_level(s, course_id, position, values)
         return await _level_out(course_id, position, s)
 
 
 async def replace_steps(
-    course_id: int, position: int, steps: list[StepIn], level_type: str | None = None
+    course_id: int,
+    position: int,
+    steps: list[StepIn],
+    level_type: str | None = None,
+    unit_kind: Any = ...,
 ) -> AdminLevel:
-    new_type = _level_type(level_type) if level_type is not None else None
+    """`unit_kind` left as ... keeps the level's unit kind; None removes it."""
     async with session.transaction() as s:
         course = await _locked_course(s, course_id)
         level = next((lv for lv in course.levels if lv.position == position), None)
         if level is None:
             raise AppError(404, MSG_LEVEL_NOT_FOUND)
-        data = validate_steps(new_type or level.type, steps)
-        if new_type and new_type != level.type:
-            await repo.update_level(s, course_id, position, {"type": new_type})
+        kind = level.unit_kind if unit_kind is ... else _unit_kind(unit_kind)
+        if kind is not None:
+            new_type = _type_for(level_type, kind)
+        else:
+            new_type = _level_type(level_type) if level_type else level.type
+        data = validate_steps(new_type, steps, kind)
+        if new_type != level.type or kind != level.unit_kind:
+            await repo.update_level(
+                s, course_id, position, {"type": new_type, "unit_kind": kind}
+            )
         await repo.replace_steps(s, course_id, position, data)
         return await _level_out(course_id, position, s)
 
