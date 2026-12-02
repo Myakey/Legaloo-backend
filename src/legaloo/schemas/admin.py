@@ -16,7 +16,7 @@ from .course import LevelType
 
 
 class StepIn(CamelModel):
-    kind: str  # READ | EXAMPLES | QUIZ (see GET /admin/meta)
+    kind: str  # READ | EXAMPLES | QUIZ | SPOT (see GET /admin/meta)
     title: str | None = None
     mascot_message: str | None = None
     content: dict[str, Any] = Field(default_factory=dict)
@@ -111,6 +111,14 @@ class IllustrationOut(CamelModel):
     description: str
 
 
+class SceneOut(CamelModel):
+    """A SPOT scene the app can draw, with the spots that can differ."""
+
+    key: str
+    description: str
+    spots: list[IllustrationOut]
+
+
 class AdminMeta(CamelModel):
     """Everything the admin UI needs to build its dropdowns and inline help."""
 
@@ -119,4 +127,5 @@ class AdminMeta(CamelModel):
     mode_labels: dict[str, str]
     example_tones: list[str]
     illustrations: list[IllustrationOut]
+    scenes: list[SceneOut]
     rules: dict[str, str]

@@ -12,7 +12,8 @@ from ..repositories import document_repository
 from ..schemas.chat import ChatRequest
 from ..schemas.document import Chunk
 from . import embedding_service, llm_service
-from .prompt_service import build_prompt
+from .prompt_service import NOT_AN_ANSWER, build_prompt
+from .speech_text import spell_numbers_stream
 
 log = logging.getLogger(__name__)
 
@@ -39,16 +40,48 @@ async def _retrieve(query: str) -> list[Chunk]:
         return []
 
 
-async def answer(req: ChatRequest) -> AsyncIterator[str]:
-    chunks = await _retrieve(req.query)
-    prompt = build_prompt(req.query, chunks, req.voice_mode)
+async def _general(pieces: AsyncIterator[str], note: str) -> AsyncIterator[str]:
+    """Answers without lesson context get the "informasi umum" note, unless the
+    model opens with NOT_AN_ANSWER (a refusal, redirect or comfort message, where
+    "this is general info" would read oddly). Only the first few characters are
+    held back to look for the marker, so the answer still streams.
+    """
+    buf = ""
+    async for piece in pieces:
+        if buf is None:
+            yield piece
+            continue
+        buf += piece
+        head = buf.lstrip()
+        if NOT_AN_ANSWER.startswith(head):
+            continue  # could still become the marker: wait for more
+        if head.startswith(NOT_AN_ANSWER):
+            rest = head[len(NOT_AN_ANSWER) :].lstrip()
+        else:
+            rest = note + buf
+        buf = None
+        if rest:
+            yield rest
+    if buf and buf.strip() and not NOT_AN_ANSWER.startswith(buf.strip()):
+        yield note + buf  # stream ended while still a possible marker prefix
 
+
+async def answer(req: ChatRequest) -> AsyncIterator[str]:
+    query = req.query.strip()
+    chunks = await _retrieve(query)
+    prompt = build_prompt(query, chunks, req.voice_mode)
+
+    stream = llm_service.stream_completion(prompt)
     if not chunks:
-        yield GENERAL_NOTE_VOICE if req.voice_mode else GENERAL_NOTE_TEXT
+        note = GENERAL_NOTE_VOICE if req.voice_mode else GENERAL_NOTE_TEXT
+        stream = _general(stream, note)
+    if req.voice_mode:
+        # TTS needs words, and the model sometimes writes "SAPA 129" anyway.
+        stream = spell_numbers_stream(stream)
 
     produced = False
     try:
-        async for piece in llm_service.stream_completion(prompt):
+        async for piece in stream:
             if piece:
                 produced = True
                 yield piece

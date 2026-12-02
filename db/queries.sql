@@ -40,3 +40,31 @@ select count(*) as streak from (
          row_number() over (order by study_date desc) - 1 as rn
   from met where study_date <= (select s from start)
 ) x where off = rn;
+
+-- course state additions (2026-12-02), as run by course_repository: best stars per level
+-- come from level_completions.stars; per-course Judge totals:
+--   select j.course_id, count(*) n, coalesce(sum(a.best_stars), 0) s
+--   from judge_cases j left join judge_attempts a on a.case_id = j.id and a.user_id = :'uid'
+--   group by j.course_id;
+
+-- leaderboard: level stars + Judge stars; ties go to whoever reached the total first
+-- (stars_updated_at only moves when stars go up). Admins are left out.
+with s as (
+  select user_id, stars, stars_updated_at from level_completions where stars > 0
+  union all
+  select user_id, best_stars, stars_updated_at from judge_attempts where best_stars > 0
+),
+t as (select user_id, sum(stars)::int total, max(stars_updated_at) reached from s group by user_id),
+r as (
+  select u.id, u.name, t.total,
+         row_number() over (order by t.total desc, t.reached asc nulls last, u.id) rnk
+  from t join users u on u.id = t.user_id where u.role = 'LEARNER'
+)
+select id, name, total, rnk from r where rnk <= 20 or id = :'uid' order by rnk;
+
+-- spend one Token Hakim atomically; no row returned = none left. :max = 2 + least(streak, 5)
+insert into ai_token_usage (user_id, usage_date, used)
+values (:'uid', (now() at time zone 'Asia/Jakarta')::date, 1)
+on conflict (user_id, usage_date) do update set used = ai_token_usage.used + 1
+  where ai_token_usage.used < :max
+returning usage_date;

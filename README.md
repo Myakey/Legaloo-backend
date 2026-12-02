@@ -42,6 +42,14 @@ it deploys with the API and needs no CORS.
 
 ## Chat corpus
 
+**Safety stress test.** Legaloo's users are children, so the chatbot is tested against
+hostile and upsetting input: prompt injection, requests for help breaking the law,
+grooming, abuse and self-harm disclosures, hate, personal-data bait, malformed input and
+parallel load. Each answer is checked automatically and printed for a human to read:
+
+    uv run python scripts/stress_chat.py http://localhost:8000      # or the Vercel URL
+
+
     uv run --group ingest python scripts/ingest_lessons.py   # embeds every READ paragraph
 
 Re-run it after admins change lesson text. It replaces old rows, so it never duplicates.

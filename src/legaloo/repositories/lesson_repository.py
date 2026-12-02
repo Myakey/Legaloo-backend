@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..db import session as db
 from ..db.models import LessonStep, Level
@@ -19,7 +20,9 @@ class StepRow:
     content: dict[str, Any]
 
 
-async def get_steps(course_id: int, level_position: int) -> list[StepRow]:
+async def get_steps(
+    course_id: int, level_position: int, session: AsyncSession | None = None
+) -> list[StepRow]:
     stmt = (
         select(LessonStep)
         .where(
@@ -28,7 +31,7 @@ async def get_steps(course_id: int, level_position: int) -> list[StepRow]:
         )
         .order_by(LessonStep.position)
     )
-    async with db.use(None) as s:
+    async with db.use(session) as s:
         steps = (await s.scalars(stmt)).all()
     return [
         StepRow(

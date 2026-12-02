@@ -2,8 +2,9 @@
 
 State, progress and the current course are computed here on every request,
 never stored. Differences from queries.sql are additive only: the level
-`title` and `c.unit_number` are selected, and `:course_id` optionally filters to one
-course (the `cur` CTE still looks at all courses, so `is_current` is unchanged).
+`title` and `c.unit_number` are selected, `:course_id` optionally filters to one
+course (the `cur` CTE still looks at all courses, so `is_current` is unchanged),
+and best stars per level plus the course's Judge totals are added.
 """
 
 import json
@@ -22,6 +23,7 @@ class LevelState:
     type: str
     state: str
     title: str
+    stars: int = 0
 
 
 @dataclass(frozen=True)
@@ -34,13 +36,26 @@ class CourseState:
     progress: float
     is_current: bool
     levels: list[LevelState]
+    stars: int = 0
+    judge_case_count: int = 0
+    judge_stars: int = 0
+
+    @property
+    def all_completed(self) -> bool:
+        return bool(self.levels) and all(lv.state == "COMPLETED" for lv in self.levels)
 
 
 # Kept as SQL (tested in db/queries.sql) rather than rebuilt with the expression
 # API. Bind params use cast(...) because `:name::type` confuses text() parsing.
 _COURSES_SQL = text("""
 with done as (
-  select course_id, level_position, completed_at from level_completions where user_id = cast(:user_id as uuid)
+  select course_id, level_position, completed_at, stars from level_completions where user_id = cast(:user_id as uuid)
+),
+judge as (
+  select j.course_id, count(*) as n, coalesce(sum(a.best_stars), 0) as s
+  from judge_cases j
+  left join judge_attempts a on a.case_id = j.id and a.user_id = cast(:user_id as uuid)
+  group by j.course_id
 ),
 cur as (
   select coalesce(
@@ -55,7 +70,11 @@ cur as (
 select c.id, c.number, c.title, c.unit_number, c.unit_label,
   round((count(d.level_position)::numeric / count(l.position)),2) as progress,
   c.id = (select course_id from cur) as is_current,
-  json_agg(json_build_object('id', l.position, 'type', l.type, 'title', l.title, 'state',
+  coalesce(sum(d.stars), 0) as stars,
+  coalesce((select n from judge where judge.course_id = c.id), 0) as judge_case_count,
+  coalesce((select s from judge where judge.course_id = c.id), 0) as judge_stars,
+  json_agg(json_build_object('id', l.position, 'type', l.type, 'title', l.title,
+     'stars', coalesce(d.stars, 0), 'state',
      case when d.level_position is not null then 'COMPLETED'
           when l.position = (select min(l2.position) from levels l2 where l2.course_id=c.id
                and not exists (select 1 from done d3 where d3.course_id=l2.course_id and d3.level_position=l2.position)) then 'ACTIVE'
@@ -78,6 +97,9 @@ def _course(r: Any) -> CourseState:
         progress=float(r["progress"]),
         is_current=r["is_current"],
         levels=[LevelState(**lv) for lv in levels],
+        stars=int(r["stars"]),
+        judge_case_count=int(r["judge_case_count"]),
+        judge_stars=int(r["judge_stars"]),
     )
 
 

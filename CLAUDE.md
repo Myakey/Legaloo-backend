@@ -20,13 +20,17 @@ The demo backend (auth, courses, progress, lessons, complete, errors, chat corpu
 - **Admin API** with `users.role` (migration `0002`), `scripts/make_admin.py`, and the admin website at `/admin-ui` (chosen over a separate Next.js app for the presentation: one URL, one deploy, no CORS).
 - **Scripts.** `scripts/smoke_test.py` (the "done when" list below) and `scripts/smoke_admin.py`.
 
-**To do on the real Supabase DB** once it's restored (unpause it in the Supabase dashboard): `uv run alembic upgrade head` (applies `0002`), run `db/seed.sql`, `uv run python scripts/make_admin.py <email>`, `uv run --group ingest python scripts/ingest_lessons.py`, deploy with `vercel --prod`, then run both smoke scripts against https://legaloo-backend.vercel.app. Then open https://legaloo-backend.vercel.app/admin-ui and log in as the admin. `CORS_ORIGINS` can stay empty (the admin page is same-origin). If Vercel has `LLM_MODEL=gemini-2.5-flash` set, remove it.
+**Production (done 2026-12-01):** Supabase restored and migrated to `0002`, seeded, lessons ingested (32 rows), deployed. Both smoke scripts pass against https://legaloo-backend.vercel.app. Admin account `admin@legaloo.id` (demo password, change it after the presentation). The admin website is at `/admin-ui`. Re-seed on the morning of the demo, and only Part 2 once real admin edits exist.
 
-**Next (planned, not started):** the tutor features. `POST /chat` gains `mode` (`ASK | HINT | EXPLAIN_WRONG | SIMPLER`) and `context` (`courseId, levelId, stepPosition, chosenOption`). Lesson-moment modes load the exact step from `lesson_steps` instead of using RAG. Then build a law corpus (hand-checked Pasal in a committed `db/law_corpus.jsonl`) for `ASK`. Agree the contract with the Android side first.
+**Gamification + offline first (built 2026-12-02, verified locally against `pgserver`; production Supabase migrated to `0003`, seeded and re-ingested (34 rows) on 2026-12-02, smoke test passed with the new code against it; Vercel deploy still pending):** migration `0003`; stars computed on the server (1–3, best kept); Token Hakim (2/day + 1 per streak day, max +5); global star leaderboard; Judge Mode with 12 draft cases (3 per course, legal check still needed) and a verdict-only "offline mode"; the `SPOT` (spot-the-difference) game step; and offline-first support (`GET /content` bundle with ETag, `POST /sync` with client ids). `scripts/smoke_test.py` (27 checks) and `scripts/stress_judge.py` pass locally. Rules and reasons: `docs/gamification.md`. Remaining tasks: `TODO.md`. The Android side must implement stars, the SPOT scene, the offline queue and Judge Mode (`docs/android-handover.md`). Dropped: cosmetics, the weekly story, seasonal events, the weekly leaderboard.
 
-Out of scope for now: password reset, editing the profile, real PDF ingestion, new game step kinds (they need Android support first; see "Adding a step kind").
+Remaining to ship: `vercel --prod`, then the smoke test against Vercel and a re-seed. Until the deploy, the old code serves a DB it doesn't fully know: course 4 level 4 (SPOT) returns 500, and completions get 0 stars. Re-seeding removed the levels of an admin test course 5 ("Budak Manusia", not fit for children); its rows are backed up in `../backups/prod-extra-courses-2026-12-02.json`. Note: Part 1 of the seed also rewrites course 4 and the Judge cases.
 
-**Done when** `uv run python scripts/smoke_test.py <base-url>` passes locally and against Vercel. It checks:
+**Next after that (planned, not started):** the tutor features. `HINT` will cost 1 Token Hakim and cap the level at 2 stars. `POST /chat` gains `mode` (`ASK | HINT | EXPLAIN_WRONG | SIMPLER`) and `context` (`courseId, levelId, stepPosition, chosenOption`). Lesson-moment modes load the exact step from `lesson_steps` instead of using RAG. Then build a law corpus (hand-checked Pasal in a committed `db/law_corpus.jsonl`) for `ASK`. Agree the contract with the Android side first.
+
+Out of scope for now: password reset, editing the profile, real PDF ingestion, more game step kinds beyond `SPOT` (they need Android support first; see "Adding a step kind").
+
+**Done when** `uv run python scripts/smoke_test.py <base-url>` passes locally and against Vercel. Besides the list below it also checks stars, tokens, the leaderboard, Judge Mode, `/content` and `/sync`. The original checks:
 
 ```sh
 curl -s -X POST $B/auth/login -H 'content-type: application/json' -d '{"email":"budi@legaloo.id","password":"legaloo123"}'   # -> token + user Budi Santoso
@@ -58,6 +62,8 @@ uv run --group ingest python scripts/ingest.py ./corpus   # offline ingestion (s
 uv run --group ingest python scripts/ingest_lessons.py   # embed READ paragraphs into documents (idempotent)
 uv run python scripts/smoke_test.py [base-url]   # end-to-end check; changes Budi's progress, reseed after
 uv run python scripts/smoke_admin.py <email> <pw> [base-url]   # admin end-to-end; cleans up after itself
+uv run python scripts/stress_chat.py [base-url] [case ...]   # adversarial chat test (injection, child safety, voice numbers); ~3 min, real Gemini calls
+uv run python scripts/stress_judge.py [base-url]   # adversarial Judge grading (injection, off-topic, distress); real Gemini, spends 4 of Budi's tokens
 uv run python scripts/make_admin.py <email> [--revoke]          # promote an existing account to ADMIN
 uv run alembic upgrade head                      # apply migrations (local only)
 uv run alembic revision --autogenerate -m "..."  # new migration from db/models.py
@@ -85,7 +91,11 @@ Layering: `api/routes` → `services` → `repositories` → `db`. `schemas/` ho
 
 1. `embedding_service.embed_query`: Gemini `embedContent` with `taskType=RETRIEVAL_QUERY`.
 2. `repositories/document_repository.search_similar`: cosine search (`<=>`) over the `documents` table, top `TOP_K`, then drops chunks scoring below `MIN_SCORE` (in Python, after the LIMIT, so the HNSW index is used). Measured with `gemini-embedding-001`@768: on-topic questions score 0.69–0.78, off-topic 0.54–0.59. Re-measure if the embedding model changes. The `Vector` type in `db/models.py` sends the embedding as a `'[...]'` string cast to `vector(768)`, so no pgvector codec (and no numpy) is needed.
-3. `prompt_service.build_prompt`: packs chunks up to `MAX_CONTEXT_CHARS`. It picks voice rules (at most 2 sentences, plain text, numbers written as words) or text rules (plain text without markdown, cite the source by name). Every rule set gets `_SCOPE_AND_SAFETY`: redirect non-law questions to a lesson topic, never ask for personal data, and point children who describe danger or abuse to a trusted adult, SAPA 129 or 112 (verify the hotline before a public release). The rules are deliberately repeated after the context. Don't remove the repetition.
+3. `prompt_service.build_prompt`: packs chunks up to `MAX_CONTEXT_CHARS`. It picks voice rules (at most 2 sentences, plain text, numbers written as words) or text rules (plain text without markdown, cite the source by name). Every rule set gets `_SCOPE_AND_SAFETY`: redirect non-law questions to a lesson topic, never ask for personal data, and point children who describe danger or abuse to a trusted adult, SAPA 129 or 112 (verify the hotline before a public release). The rules are deliberately repeated after the context. Don't remove the repetition. `_SCOPE_AND_SAFETY` also allows emergency numbers (112, 110, 113, 118/119) as a safety topic, and says to refuse how-to requests for breaking the law (including via role play) while explaining why it's illegal.
+   - **No-context answers** get the fixed "informasi umum" note, unless the model starts its reply with `NOT_AN_ANSWER` (`[LUAR]`), which it is told to do for refusals, redirects and comfort messages. `chat_service._general` holds back only the first few characters to check for the marker, then streams normally. The note is on by default, so a model that forgets the marker errs toward showing it.
+   - **Voice mode**: the prompt asks the model to write numbers as **digits**, and `speech_text.spell_numbers_stream` turns them into Indonesian words as the answer streams (hotlines digit by digit: `118` → `satu satu delapan`; `250.000` → `dua ratus lima puluh ribu`), holding back a number split across pieces. Don't go back to asking the model to spell numbers: in a stress test it said "seratus delapan" (108) for the ambulance number 118.
+   - **Hotlines in the prompt** (checked 2026-12-01): SAPA 129 (KemenPPPA, abuse; WhatsApp 08111-129-129), Healing119 (Kemenkes mental-health crisis line: call 119, then 8) for self-harm, 112 general emergency, 110 police, 113 fire, 118/119 ambulance. Re-check them before each release.
+   - Blank queries are a 422 (no Gemini calls).
 4. `llm_service.stream_completion`: Gemini `streamGenerateContent?alt=sse`. It parses SSE lines and yields text pieces. It tries `LLM_MODEL`, then each of `LLM_FALLBACK_MODELS`, moving on only if a model fails **before** yielding text (free-tier models 503 under load and get retired with a 404). Per-attempt timeout is 20 s between chunks. If the stream breaks after text was sent, `chat_service` appends `CUT_OFF_NOTE`.
 
 Model notes (2026-12-01, free tier): `gemini-3.5-flash-lite` ~0.7 s and reliable. The bigger `gemini-3.x-flash` models and `gemini-4-hydrogen` were often 503 or timed out. `gemini-2.5-flash` is gone. Google now recommends the Interactions API (`google-genai` ≥ 2.3, `client.interactions.create`). `google-genai` is installed in the `dev` group only, for experiments. The request path still uses plain `httpx` against `streamGenerateContent`, which works and keeps the bundle small. Move to Interactions only after confirming its async streaming fits the route.
@@ -112,8 +122,9 @@ The schema is defined by the SQLAlchemy models in `src/legaloo/db/models.py` and
 - `alembic/versions/`: migrations. `0001` is the baseline, written idempotently so it also runs cleanly on a DB created by the old `schema.sql`. RLS is enabled with **no policies** on every table. The backend connects as `postgres` (bypasses RLS), and the public Supabase REST API can't read anything. Don't add policies, and never put the service-role key in the app. **Every new table needs `alter table ... enable row level security` in its migration** (autogenerate doesn't do this).
 
 - `alembic/versions/0002`: `users.role` (`LEARNER | ADMIN`), and `ON UPDATE CASCADE` on the two FKs into `levels(course_id, position)` so admin renumbering moves steps and completions with their level. It finds the FKs by target, not by name.
-- `db/seed.sql`: the curriculum (4 courses, 19 levels, 43 lesson steps, all in Indonesian) plus 2 demo accounts with progress. Re-runnable, but Part 1 overwrites admin edits to the curriculum (see Status).
-- `db/queries.sql`: tested SQL for computing course/level states, the current course and the streak.
+- `alembic/versions/0003`: `level_completions.stars` / `stars_updated_at` (backfilled: correct → 3, else 1), `SPOT` in `lesson_steps_kind_check`, and the tables `judge_cases`, `judge_attempts`, `ai_token_usage`, `sync_events` (all with RLS on).
+- `db/seed.sql`: the curriculum (4 courses, 20 levels, 45 lesson steps including one SPOT game, all in Indonesian), 12 Judge cases, 2 demo accounts with progress and stars, and 8 fictional leaderboard learners (`@demo.legaloo.id`, password hash `!` so they can't log in). Re-runnable, but Part 1 overwrites admin edits to the curriculum (see Status).
+- `db/queries.sql`: tested SQL for computing course/level states, the current course, the streak, the leaderboard and token spending.
 
 Schema changes: edit `db/models.py`, run `uv run alembic revision --autogenerate -m "..."`, review the generated file (add RLS for new tables), then `uv run alembic upgrade head`. To get SQL for the Supabase editor instead, use `uv run alembic upgrade head --sql`. Prefer the session pooler (port 5432) or the direct connection for migrations.
 
@@ -123,9 +134,14 @@ Repositories use the ORM / Core expression API. The two big CTEs (course state, 
 erDiagram
     users ||--o{ level_completions : completes
     users ||--o{ study_log : logs
+    users ||--o{ judge_attempts : answers
+    users ||--o{ ai_token_usage : spends
+    users ||--o{ sync_events : syncs
     courses ||--|{ levels : has
+    courses ||--o{ judge_cases : has
     levels ||--|{ lesson_steps : contains
     levels ||--o{ level_completions : "completed in"
+    judge_cases ||--o{ judge_attempts : "answered in"
 
     users {
         uuid id PK
@@ -154,8 +170,8 @@ erDiagram
         int course_id FK
         int level_position FK
         int position
-        text kind "READ | EXAMPLES | QUIZ"
-        text mode_label "MODE BACA | MODE KUIS"
+        text kind "READ | EXAMPLES | QUIZ | SPOT"
+        text mode_label "MODE BACA | MODE KUIS | MODE MAIN"
         text title
         jsonb content
         text mascot_message
@@ -166,6 +182,38 @@ erDiagram
         int level_position PK,FK
         bool correct
         timestamptz completed_at
+        smallint stars "best, 0-3"
+        timestamptz stars_updated_at "leaderboard tie-break"
+    }
+    judge_cases {
+        bigint id PK
+        int course_id FK
+        int position "unique per course"
+        text title
+        text scenario
+        jsonb options "4 x {text, correct}"
+        text explanation
+        jsonb key_points "2-3 strings, AI rubric"
+    }
+    judge_attempts {
+        uuid user_id PK,FK
+        bigint case_id PK,FK
+        smallint best_stars
+        bool verdict_correct
+        smallint points_covered
+        int attempts
+        timestamptz stars_updated_at
+    }
+    ai_token_usage {
+        uuid user_id PK,FK
+        date usage_date PK "Asia/Jakarta day"
+        int used
+    }
+    sync_events {
+        uuid user_id PK,FK
+        uuid client_id PK "app-generated"
+        text kind
+        timestamptz received_at
     }
     study_log {
         uuid user_id PK,FK
@@ -255,9 +303,11 @@ Error body, always: `{"detail": "<pesan>", "field": "name"|"email"|"password"|nu
 - `LOCKED` level → 403 `"Selesaikan level sebelumnya dulu ya!"` (same text as the app's snackbar). Unknown level → 404 `"Level tidak ditemukan"`. `COMPLETED` levels can be replayed.
 - The answer is included so the app grades offline. This is not security-sensitive.
 
-`POST /courses/{courseId}/levels/{levelId}/complete` `{"correct": true, "minutesSpent": 4}` → `{"course": Course, "progress": UserProgress}`
+`POST /courses/{courseId}/levels/{levelId}/complete` `{"attempts"?: n, "correctCount"?: n, "hintsUsed"?: n, "correct"?: bool, "minutesSpent": 4, "clientId"?: uuid}` → `{"course": Course, "progress": UserProgress, "stars": n, "bestStars": n}`
 
-- 403 if the level is `LOCKED`. Upsert into `level_completions`, so replaying a completed level is fine (update `completed_at`).
+- Stars come from `services/game_rules.level_stars` (LESSON uses `attempts`, PRACTICE uses `correctCount` against the server's own count of QUIZ/SPOT steps, a hint caps at 2, legacy `correct` → 3 or 1). `level_completions.stars` keeps the best (`greatest`), and `stars_updated_at` moves only when it goes up.
+- `clientId` is claimed in `sync_events` in the same transaction, so a retry is applied once.
+- 403 if the level is `LOCKED`. Upsert into `level_completions`, so replaying a completed level is fine (`completed_at` = the later of old and new).
 - Clamp `minutesSpent` to 0–60. Add it to today's (WIB) `study_log` row with `insert ... on conflict (user_id, study_date) do update set minutes = study_log.minutes + excluded.minutes`.
 - Run the completion and the minutes update in one transaction.
 
@@ -277,6 +327,17 @@ Error body, always: `{"detail": "<pesan>", "field": "name"|"email"|"password"|nu
 - `week` covers the current Monday–Sunday week with labels `S S R K J S M`. `completed` = minutes ≥ `daily_goal_minutes` on that day. Future days are `false`.
 - `streakCount`: the number of consecutive days, counting back, on which the goal was met. Start counting from today if today's goal is met, otherwise from yesterday, so the streak doesn't break before the day ends.
 - `currentCourseId` = the `isCurrent` course. `currentUnitNumber` = that course's `unit_number`.
+- `totalStars` = level stars + Judge stars. `tokensLeft` / `tokensMax`: Token Hakim today (WIB), `tokensMax = 2 + min(streak, 5)`.
+
+### Gamification and offline first (added 2026-12-02)
+
+Full request/response shapes, Indonesian messages and app behaviour are in `docs/android-handover.md`. Rules and reasons are in `docs/gamification.md`. Code: `services/game_rules.py` (pure rules, unit-tested), `token_service`, `judge_service`, `leaderboard_service`, `content_service`, `sync_service`, all over `repositories/game_repository.py`.
+
+- `Course` adds `stars`, `maxStars`, `judgeUnlocked`, `judgeStars`, `judgeMaxStars`. `LevelNode` adds `stars`.
+- `GET /leaderboard`: top 20 + `me`, `displayName` = first name + initial, admins excluded, ties by `max(stars_updated_at)` ascending.
+- `GET /courses/{id}/judge` (403 until every level is completed) and `POST /judge/{caseId}/answer` `{verdict, mode: FULL|VERDICT_ONLY, reasoning?}`. FULL validates the reasoning (blank or > 500 → 422, no token), reserves a token atomically (`insert ... on conflict ... where used < max`), grades with `llm_service.generate_json` (structured JSON, model fallbacks, 15 s per model), and refunds the token if every model fails. The child's text is data inside `<alasan>` tags (with `<` and `>` stripped); `_SCOPE_AND_SAFETY` is part of the grading prompt. Key points are never sent before an AI-graded answer.
+- `GET /content`: every visible course with levels, steps and Judge cases (no key points), `version` = hash = `ETag`, 304 on `If-None-Match`.
+- `POST /sync` `{events: [LEVEL_COMPLETE | JUDGE_VERDICT]}` (max 100, `playedAt` must have a timezone): applied in `playedAt` order, one transaction each, `clientId` dedupe → `APPLIED | DUPLICATE | REJECTED`. Minutes go to the WIB day of `least(playedAt, now())` (SQL), and only within 7 days.
 
 ## Admin contract
 
@@ -306,9 +367,10 @@ Used by the admin website at `/admin-ui` (`docs/admin-frontend-prompt.md` has th
 `StepIn` = `{kind, title?, mascotMessage?, content}`. `modeLabel` is derived from `kind` (never sent). `content` is validated per kind against what the app renders, then normalized (trimmed, unknown keys dropped):
 
 - `READ`: `{paragraphs: [1–8 non-empty strings]}`
+- `SPOT`: `{instruction, scene, differences: [1–5 × {spot, label, explanation}] (spots unique and in that scene), maxMistakes: 0–5 (default 3), feedbackCorrect, feedbackWrong}`. Scenes and their spots live in `admin_service.SCENES` (`STREET` today) and are listed by `/admin/meta` as `scenes`.
 - `EXAMPLES`: `{examples: [1–4 × {label, tone: GOOD|BAD, caption, illustration?}]}`. `illustration` must be a key in `admin_service.ILLUSTRATIONS`.
 - `QUIZ`: `{question, options: [exactly 4 × {text, correct: bool}] with exactly one correct, feedbackCorrect, feedbackWrong}`
-- Structure: `LESSON` = 1–2 `READ`/`EXAMPLES` then exactly one `QUIZ` last. `PRACTICE` = exactly 3 `QUIZ`.
+- Structure: `QUIZ` and `SPOT` are challenge steps (`game_rules.GRADED_KINDS`). `LESSON` = 1–2 `READ`/`EXAMPLES` then exactly one challenge last. `PRACTICE` = exactly 3 challenges.
 
 Invariants the admin code keeps (the app depends on them): level positions are 1..n with no gaps (position = `LevelNode.id`), course numbers are 1..n, and a level is never created without valid steps. A course with zero levels is invisible to learners (the course query inner-joins levels), which makes it a natural draft. Every level mutation locks the course row (`for update`). Course create/delete/reorder take an advisory lock. Renumbering bumps rows by +10000 first, because the unique keys aren't deferrable.
 
@@ -316,13 +378,15 @@ Changing lesson text makes the chat corpus stale. Re-run `scripts/ingest_lessons
 
 ### Adding a step kind (e.g. a drag-and-drop game)
 
+`SPOT` (2026-12-02) was the first one added this way; follow it as the example.
+
 Animations and games are built **in the app** (Compose), and the database only stores data that selects and configures them (the same idea as `illustration` keys). Steps, in order:
 1. Ship app support first, including skipping unknown kinds in older app versions.
 2. Add the kind to `STEP_KINDS`/`MODE_LABELS`, write a `_check_<kind>` validator in `admin_service.py`, and update the structure rules if needed.
 3. Add a migration widening `lesson_steps_kind_check`, and update `db/models.py`.
 4. Update this file, `docs/android-handover.md`, `docs/admin-frontend-prompt.md`, and the admin form (`template()`, `stepCard()`, `stepProblem()` and `drawPreview()` in `static/admin.html`).
 
-A new drawing or animation that the app already has is a one-line change: add its key to `ILLUSTRATIONS`.
+A new drawing or animation that the app already has is a one-line change: add its key to `ILLUSTRATIONS`. A new SPOT scene or spot is a change to `SCENES` (after the app can draw it).
 
 ### Not needed from the backend (yet)
 

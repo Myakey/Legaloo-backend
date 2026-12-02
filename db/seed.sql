@@ -5,6 +5,8 @@
 -- to "today" in Asia/Jakarta. Re-run the whole file on the morning of the demo so the streak
 -- and the daily bar look right (otherwise yesterday's "today" becomes a broken streak).
 --
+-- Part 1 also upserts the 12 Judge Mode cases (3 per course) and course 4's SPOT game level.
+--
 -- Illustrations: lessons do not store images. A step can carry an "illustration" key
 -- (e.g. CROSSING_GREEN) that the Android app maps to its own Compose Canvas drawing.
 
@@ -25,7 +27,7 @@ delete from levels where course_id not in (1, 2, 3, 4);
 delete from levels where course_id = 1 and position > 5;
 delete from levels where course_id = 2 and position > 5;
 delete from levels where course_id = 3 and position > 5;
-delete from levels where course_id = 4 and position > 4;
+delete from levels where course_id = 4 and position > 5;
 
 insert into levels (course_id, position, type, title) values
   (1, 1, 'LESSON', 'Apa Itu Hak?'),
@@ -46,7 +48,8 @@ insert into levels (course_id, position, type, title) values
   (4, 1, 'LESSON', 'Rambu dan Lampu Lalu Lintas'),
   (4, 2, 'LESSON', 'Pakai Helm!'),
   (4, 3, 'LESSON', 'SIM dan Batas Usia'),
-  (4, 4, 'PRACTICE', 'Latihan: Aturan Lalu Lintas')
+  (4, 4, 'LESSON', 'Detektif Jalan Raya'),
+  (4, 5, 'PRACTICE', 'Latihan: Aturan Lalu Lintas')
   on conflict (course_id, position) do update set type = excluded.type, title = excluded.title;
 
 delete from lesson_steps;
@@ -91,24 +94,51 @@ insert into lesson_steps (course_id, level_position, position, kind, mode_label,
   (4, 2, 2, 'QUIZ', 'MODE KUIS', null, '{"question": "Siapa yang wajib memakai helm saat naik sepeda motor?", "options": [{"text": "Hanya pengemudi", "correct": false}, {"text": "Hanya penumpang", "correct": false}, {"text": "Pengemudi dan penumpang", "correct": true}, {"text": "Tidak ada, jika jaraknya dekat", "correct": false}], "feedbackCorrect": "Benar! Pengemudi dan penumpang wajib memakai helm.", "feedbackWrong": "Kurang tepat. Pengemudi dan penumpang sama-sama wajib memakai helm."}'::jsonb, 'Pilih jawabanmu!'),
   (4, 3, 1, 'READ', 'MODE BACA', 'SIM dan Batas Usia', '{"paragraphs": ["Untuk mengemudikan kendaraan bermotor di jalan, seseorang wajib memiliki Surat Izin Mengemudi (SIM).", "Usia minimal untuk membuat SIM A (mobil) dan SIM C (sepeda motor) adalah 17 tahun. Jadi, anak SD dan SMP belum boleh mengendarai motor sendiri di jalan raya."]}'::jsonb, 'Tunggu sampai cukup umur, ya!'),
   (4, 3, 2, 'QUIZ', 'MODE KUIS', null, '{"question": "Berapa usia minimal untuk membuat SIM C (sepeda motor)?", "options": [{"text": "12 tahun", "correct": false}, {"text": "15 tahun", "correct": false}, {"text": "17 tahun", "correct": true}, {"text": "21 tahun", "correct": false}], "feedbackCorrect": "Benar! Usia minimal membuat SIM C adalah 17 tahun.", "feedbackWrong": "Kurang tepat. Usia minimal membuat SIM C adalah 17 tahun."}'::jsonb, 'Pilih jawabanmu!'),
-  (4, 4, 1, 'QUIZ', 'MODE KUIS', null, '{"question": "Lampu lalu lintas berwarna kuning artinya...", "options": [{"text": "Boleh ngebut", "correct": false}, {"text": "Hati-hati", "correct": true}, {"text": "Berhenti total selamanya", "correct": false}, {"text": "Boleh parkir", "correct": false}], "feedbackCorrect": "Benar!", "feedbackWrong": "Kurang tepat. Kuning artinya hati-hati."}'::jsonb, 'Latihan dimulai!'),
-  (4, 4, 2, 'QUIZ', 'MODE KUIS', null, '{"question": "Di mana tempat yang aman untuk menyeberang jalan?", "options": [{"text": "Di tikungan", "correct": false}, {"text": "Di zebra cross", "correct": true}, {"text": "Di antara mobil yang parkir", "correct": false}, {"text": "Di mana saja", "correct": false}], "feedbackCorrect": "Benar! Menyeberanglah di zebra cross.", "feedbackWrong": "Kurang tepat. Tempat yang aman adalah zebra cross."}'::jsonb, 'Pilih jawabanmu!'),
-  (4, 4, 3, 'QUIZ', 'MODE KUIS', null, '{"question": "Andi kelas 8 SMP ingin mengendarai motor ke sekolah sendirian. Bolehkah?", "options": [{"text": "Boleh, asal pakai helm", "correct": false}, {"text": "Tidak boleh, karena belum cukup umur untuk SIM", "correct": true}, {"text": "Boleh, jika jalannya sepi", "correct": false}, {"text": "Boleh, jika diizinkan teman", "correct": false}], "feedbackCorrect": "Benar! Andi belum cukup umur untuk memiliki SIM.", "feedbackWrong": "Kurang tepat. Andi belum cukup umur untuk memiliki SIM."}'::jsonb, 'Pilih jawabanmu!');
+  (4, 4, 1, 'READ', 'MODE BACA', 'Detektif Jalan Raya', '{"paragraphs": ["Saatnya jadi detektif! Kamu akan melihat dua gambar jalan raya. Di gambar kiri, semua orang mematuhi aturan lalu lintas.", "Di gambar kanan, ada beberapa orang yang melanggar aturan. Ketuk setiap pelanggaran yang kamu temukan. Hati-hati, jangan asal ketuk!"]}'::jsonb, 'Ayo jadi detektif!'),
+  (4, 4, 2, 'SPOT', 'MODE MAIN', 'Temukan Pelanggarannya', '{"instruction": "Temukan 4 pelanggaran di gambar kanan!", "scene": "STREET", "differences": [{"spot": "PEDESTRIAN_LIGHT", "label": "Menyeberang saat lampu merah", "explanation": "Pejalan kaki menyeberang hanya saat lampu pejalan kaki berwarna hijau."}, {"spot": "RIDER_HELMET", "label": "Pengendara motor tanpa helm", "explanation": "Pengemudi sepeda motor wajib memakai helm SNI (UU No. 22 Tahun 2009)."}, {"spot": "PASSENGER_HELMET", "label": "Penumpang motor tanpa helm", "explanation": "Penumpang sepeda motor juga wajib memakai helm SNI, walaupun jaraknya dekat."}, {"spot": "UNDERAGE_RIDER", "label": "Anak SMP mengendarai motor", "explanation": "SIM C baru bisa dibuat pada usia 17 tahun, jadi anak SMP belum boleh mengendarai motor di jalan raya."}], "maxMistakes": 3, "feedbackCorrect": "Hebat, detektif! Kamu menemukan semua pelanggaran.", "feedbackWrong": "Belum semua ketemu. Ayo coba lagi dan perhatikan baik-baik!"}'::jsonb, 'Ketuk yang melanggar!'),
+  (4, 5, 1, 'QUIZ', 'MODE KUIS', null, '{"question": "Lampu lalu lintas berwarna kuning artinya...", "options": [{"text": "Boleh ngebut", "correct": false}, {"text": "Hati-hati", "correct": true}, {"text": "Berhenti total selamanya", "correct": false}, {"text": "Boleh parkir", "correct": false}], "feedbackCorrect": "Benar!", "feedbackWrong": "Kurang tepat. Kuning artinya hati-hati."}'::jsonb, 'Latihan dimulai!'),
+  (4, 5, 2, 'QUIZ', 'MODE KUIS', null, '{"question": "Di mana tempat yang aman untuk menyeberang jalan?", "options": [{"text": "Di tikungan", "correct": false}, {"text": "Di zebra cross", "correct": true}, {"text": "Di antara mobil yang parkir", "correct": false}, {"text": "Di mana saja", "correct": false}], "feedbackCorrect": "Benar! Menyeberanglah di zebra cross.", "feedbackWrong": "Kurang tepat. Tempat yang aman adalah zebra cross."}'::jsonb, 'Pilih jawabanmu!'),
+  (4, 5, 3, 'QUIZ', 'MODE KUIS', null, '{"question": "Andi kelas 8 SMP ingin mengendarai motor ke sekolah sendirian. Bolehkah?", "options": [{"text": "Boleh, asal pakai helm", "correct": false}, {"text": "Tidak boleh, karena belum cukup umur untuk SIM", "correct": true}, {"text": "Boleh, jika jalannya sepi", "correct": false}, {"text": "Boleh, jika diizinkan teman", "correct": false}], "feedbackCorrect": "Benar! Andi belum cukup umur untuk memiliki SIM.", "feedbackWrong": "Kurang tepat. Andi belum cukup umur untuk memiliki SIM."}'::jsonb, 'Pilih jawabanmu!');
+
+-- Judge Mode ("Jadi Hakim") cases: 3 per course, unlocked when the course is completed.
+-- DRAFTS (2026-12-02): have someone check the legal content before a public release.
+-- Upserted on (course_id, position) so ids, and learners' best results, stay stable.
+delete from judge_cases where course_id not in (1, 2, 3, 4) or position > 3;
+insert into judge_cases (course_id, position, title, scenario, options, explanation, key_points) values
+  (1, 1, 'Musik Keras Malam Hari', 'Pukul 10 malam, Dodi (12 tahun) memutar musik sangat keras di rumahnya. Tetangganya, Bu Ani, sedang menidurkan bayinya yang sakit dan meminta Dodi mengecilkan suara. Dodi menjawab, "Ini rumahku, aku berhak!"', '[{"text": "Dodi benar, di rumahnya sendiri ia bebas melakukan apa saja", "correct": false}, {"text": "Dodi boleh mendengarkan musik, tetapi harus mengecilkan suaranya agar tidak mengganggu tetangga", "correct": true}, {"text": "Dodi harus dilarang mendengarkan musik selamanya", "correct": false}, {"text": "Bu Ani yang harus pindah rumah", "correct": false}]'::jsonb, 'Setiap orang punya hak, tetapi hak kita dibatasi oleh hak orang lain. Dodi boleh mendengarkan musik asal tidak mengganggu tetangga yang perlu beristirahat.', '["Dodi memang punya hak untuk mendengarkan musik", "Hak Dodi dibatasi oleh hak orang lain, yaitu hak tetangga untuk beristirahat", "Hak dan kewajiban harus seimbang: Dodi wajib menghormati tetangganya"]'::jsonb),
+  (1, 2, 'Tugas Kelompok', 'Kelompok Maya harus membuat poster untuk tugas sekolah. Rio, anggota kelompok, tidak pernah datang saat kerja kelompok. Namun, Rio ingin namanya tetap ditulis dan mendapat nilai yang sama.', '[{"text": "Rio berhak mendapat nilai yang sama karena ia anggota kelompok", "correct": false}, {"text": "Rio sebaiknya diajak ikut bekerja dulu, karena hak mendapat nilai datang bersama kewajiban ikut mengerjakan", "correct": true}, {"text": "Rio harus dikeluarkan dari sekolah", "correct": false}, {"text": "Maya harus mengerjakan semuanya sendiri dan diam saja", "correct": false}]'::jsonb, 'Hak selalu datang bersama kewajiban. Rio boleh berharap mendapat nilai, tetapi ia juga wajib ikut mengerjakan tugasnya. Masalah seperti ini bisa dibicarakan baik-baik atau disampaikan kepada guru.', '["Mendapat nilai adalah hak yang datang bersama kewajiban ikut mengerjakan tugas", "Tidak adil jika Rio menuntut hak tanpa menjalankan kewajibannya", "Masalahnya bisa dibicarakan baik-baik atau disampaikan kepada guru"]'::jsonb),
+  (1, 3, 'Berjualan Sampai Malam', 'Sari berusia 11 tahun. Setiap hari pamannya menyuruh Sari berjualan di pinggir jalan dari pagi sampai malam, sehingga Sari tidak bisa pergi ke sekolah.', '[{"text": "Boleh, karena membantu keluarga adalah kewajiban anak", "correct": false}, {"text": "Tidak boleh. Sari berhak sekolah dan dilindungi, jadi ia perlu bercerita kepada orang dewasa yang dipercaya", "correct": true}, {"text": "Boleh, asal Sari diberi uang jajan", "correct": false}, {"text": "Boleh, asal Sari berhenti sekolah dengan izin pamannya", "correct": false}]'::jsonb, 'Sari masih anak, dan hak anak dilindungi Undang-Undang Perlindungan Anak. Anak berhak sekolah, bermain, dan beristirahat. Kalau ada anak yang dipaksa bekerja seperti ini, ia perlu bercerita kepada guru atau orang dewasa yang dipercaya, atau menghubungi SAPA 129.', '["Sari masih anak (belum 18 tahun), jadi haknya dilindungi UU Perlindungan Anak", "Sari berhak mendapat pendidikan serta waktu untuk bermain dan beristirahat", "Sari perlu bercerita kepada guru atau orang dewasa yang dipercaya"]'::jsonb),
+  (2, 1, 'Meja Penuh Coretan', 'Raka mencoret-coret meja kelas dengan spidol permanen karena bosan. Saat ditegur temannya, Raka berkata, "Kan bukan mejaku sendiri."', '[{"text": "Tidak apa-apa karena meja itu milik sekolah, bukan milik Raka", "correct": false}, {"text": "Raka melanggar tata tertib dan sebaiknya membersihkan meja itu", "correct": true}, {"text": "Raka harus membelikan meja baru untuk seluruh kelas", "correct": false}, {"text": "Gurunya yang salah karena tidak menjaga meja", "correct": false}]'::jsonb, 'Meja sekolah dipakai bersama, jadi semua siswa wajib menjaganya. Merusak fasilitas sekolah melanggar tata tertib. Sanksi yang adil membuat Raka memperbaiki kesalahannya, misalnya membersihkan meja.', '["Meja sekolah adalah fasilitas milik bersama yang wajib dijaga", "Merusak fasilitas sekolah melanggar tata tertib dan merugikan semua siswa", "Sanksi yang adil adalah memperbaiki kesalahan, misalnya membersihkan meja"]'::jsonb),
+  (2, 2, 'Ejekan di Grup Kelas', 'Setiap hari, beberapa siswa mengirim stiker ejekan tentang Lala di grup chat kelas. Lala jadi sedih dan tidak mau sekolah. Mereka bilang itu hanya bercanda.', '[{"text": "Itu hanya bercanda, Lala saja yang terlalu sensitif", "correct": false}, {"text": "Itu perundungan dan harus dihentikan. Lala atau temannya sebaiknya melapor kepada guru", "correct": true}, {"text": "Lala sebaiknya membalas dengan mengejek mereka", "correct": false}, {"text": "Tidak masalah karena terjadinya di HP, bukan di sekolah", "correct": false}]'::jsonb, 'Mengejek seseorang berulang kali termasuk perundungan, walaupun disebut bercanda. Perundungan lewat chat juga menyakiti. Cara yang tepat adalah melapor kepada guru atau orang tua, bukan membalas.', '["Mengejek berulang kali termasuk perundungan, walaupun disebut bercanda", "Perundungan lewat chat tetap menyakiti dan tidak boleh dilakukan", "Yang tepat adalah melapor kepada guru atau orang tua, bukan membalas"]'::jsonb),
+  (2, 3, 'Terlambat Karena Menolong', 'Bima terlambat 10 menit karena menolong seorang nenek yang terjatuh di jalan. Guru piket langsung ingin menghukum Bima berdiri di lapangan tanpa mendengar alasannya.', '[{"text": "Bima harus langsung dihukum tanpa ditanya, karena aturan tetap aturan", "correct": false}, {"text": "Guru sebaiknya mendengar alasan Bima dulu sebelum memutuskan sanksi", "correct": true}, {"text": "Mulai sekarang Bima boleh terlambat kapan saja", "correct": false}, {"text": "Bima sebaiknya berbohong supaya tidak dihukum", "correct": false}]'::jsonb, 'Datang tepat waktu memang tata tertib sekolah. Namun, keputusan yang adil selalu mendengar kedua pihak dulu. Bima sebaiknya jujur menjelaskan alasannya, dan guru mempertimbangkannya sebelum memberi sanksi.', '["Datang tepat waktu memang termasuk tata tertib sekolah", "Sebelum memberi sanksi, alasan siswa perlu didengar dulu supaya adil", "Bima sebaiknya jujur menjelaskan alasannya"]'::jsonb),
+  (3, 1, 'Belum Punya Akta Kelahiran', 'Tono berusia 7 tahun dan akan mendaftar ke SD. Orang tuanya belum membuat akta kelahiran untuk Tono karena merasa itu tidak penting.', '[{"text": "Tidak masalah, akta kelahiran tidak ada gunanya", "correct": false}, {"text": "Orang tua Tono sebaiknya segera mengurus akta kelahiran, karena identitas adalah hak Tono", "correct": true}, {"text": "Tono tidak perlu sekolah", "correct": false}, {"text": "Tono harus mengurus akta kelahirannya sendiri", "correct": false}]'::jsonb, 'Setiap anak berhak atas identitas diri, yaitu nama dan kewarganegaraan. Identitas itu dicatat dalam akta kelahiran, yang dibutuhkan untuk banyak hal seperti mendaftar sekolah. Mengurusnya adalah tanggung jawab orang tua.', '["Setiap anak berhak atas identitas diri (nama dan kewarganegaraan)", "Akta kelahiran mencatat identitas anak dan dibutuhkan, misalnya untuk mendaftar sekolah", "Mengurus akta kelahiran adalah tanggung jawab orang tua"]'::jsonb),
+  (3, 2, 'Disuruh Menikah Saat SMP', 'Rina berusia 15 tahun dan masih SMP. Keluarganya ingin menikahkan Rina dan memintanya berhenti sekolah.', '[{"text": "Boleh, karena keluarganya sudah setuju", "correct": false}, {"text": "Tidak boleh. Batas usia menikah adalah 19 tahun, dan Rina berhak tetap sekolah", "correct": true}, {"text": "Boleh, asal Rina sudah lulus SD", "correct": false}, {"text": "Boleh, asal pernikahannya dirahasiakan", "correct": false}]'::jsonb, 'Menurut UU No. 16 Tahun 2019, laki-laki dan perempuan baru boleh menikah pada usia 19 tahun. Rina masih anak dan berhak terus sekolah. Orang tua justru wajib mencegah anak menikah terlalu muda.', '["Menurut UU No. 16 Tahun 2019, usia minimal menikah adalah 19 tahun", "Rina masih anak dan berhak tetap sekolah", "Orang tua wajib mencegah anak menikah terlalu muda"]'::jsonb),
+  (3, 3, 'Membantu di Rumah', 'Ayah dan Ibu Dini sama-sama bekerja. Dini (10 tahun) diminta merapikan kamarnya sendiri dan membantu mencuci piring setelah makan malam. Dini protes, "Anak tidak punya kewajiban apa-apa!"', '[{"text": "Dini benar, anak hanya punya hak", "correct": false}, {"text": "Membantu pekerjaan rumah yang ringan adalah cara menghormati dan membantu orang tua", "correct": true}, {"text": "Dini harus mengerjakan semua pekerjaan rumah sendirian", "correct": false}, {"text": "Orang tua Dini melanggar hukum", "correct": false}]'::jsonb, 'Dalam keluarga, setiap anggota punya peran. Anak berhak diasuh dan dilindungi, dan anak juga punya kewajiban menghormati serta membantu orang tua. Tugas ringan yang sesuai usia tidak melanggar hak anak.', '["Anak juga punya kewajiban, misalnya menghormati dan membantu orang tua", "Tugasnya ringan dan sesuai usia, jadi tidak melanggar hak anak", "Hak dan kewajiban dalam keluarga harus seimbang"]'::jsonb),
+  (4, 1, 'Dekat Kok, Tidak Usah Helm', 'Ayah Andi mengantar Andi ke sekolah naik sepeda motor. Jaraknya hanya 500 meter, jadi Ayah bilang Andi tidak perlu memakai helm.', '[{"text": "Benar, helm hanya wajib untuk perjalanan jauh", "correct": false}, {"text": "Salah. Pengemudi dan penumpang motor wajib memakai helm SNI walaupun jaraknya dekat", "correct": true}, {"text": "Hanya Ayah yang wajib memakai helm", "correct": false}, {"text": "Boleh tanpa helm asal motornya pelan", "correct": false}]'::jsonb, 'Menurut UU No. 22 Tahun 2009, pengemudi dan penumpang sepeda motor wajib memakai helm SNI. Kewajiban ini tetap berlaku walaupun jaraknya dekat, karena kecelakaan bisa terjadi di mana saja.', '["Pengemudi dan penumpang sepeda motor wajib memakai helm SNI", "Kewajiban memakai helm tetap berlaku walaupun jaraknya dekat", "Helm melindungi kepala jika terjadi kecelakaan"]'::jsonb),
+  (4, 2, 'Naik Motor ke Sekolah', 'Gilang kelas 8 SMP ingin mengendarai motor sendiri ke sekolah karena beberapa temannya juga begitu. Orang tuanya mengizinkan.', '[{"text": "Boleh, karena orang tuanya sudah mengizinkan", "correct": false}, {"text": "Tidak boleh, karena Gilang belum cukup umur untuk membuat SIM C", "correct": true}, {"text": "Boleh, asal tidak lewat jalan raya besar", "correct": false}, {"text": "Boleh, asal teman-temannya juga ikut", "correct": false}]'::jsonb, 'Untuk mengendarai motor di jalan, seseorang wajib punya SIM. SIM C baru bisa dibuat pada usia 17 tahun. Izin orang tua tidak bisa menggantikan SIM.', '["Mengendarai kendaraan bermotor di jalan wajib punya SIM", "SIM C baru bisa dibuat pada usia 17 tahun, jadi anak SMP belum boleh", "Izin orang tua tidak menggantikan SIM"]'::jsonb),
+  (4, 3, 'Lampu Merah, Jalan Sepi', 'Sinta terburu-buru pergi les. Lampu pejalan kaki masih merah, tetapi jalanan terlihat sepi. Sinta ingin langsung menyeberang.', '[{"text": "Boleh, karena jalanan sepi", "correct": false}, {"text": "Sinta sebaiknya menunggu lampu pejalan kaki hijau, lalu menyeberang di zebra cross", "correct": true}, {"text": "Boleh, asal berlari secepat mungkin", "correct": false}, {"text": "Boleh, asal sambil melihat HP untuk cek waktu", "correct": false}]'::jsonb, 'Lampu merah untuk pejalan kaki artinya berhenti dan menunggu. Kendaraan bisa datang tiba-tiba, jadi terburu-buru bukan alasan. Menyeberanglah di zebra cross saat lampu pejalan kaki hijau.', '["Lampu merah untuk pejalan kaki artinya berhenti dan menunggu", "Menyeberang di zebra cross saat lampu pejalan kaki hijau", "Kendaraan bisa datang tiba-tiba, jadi terburu-buru bukan alasan"]'::jsonb)
+  on conflict (course_id, position) do update set title = excluded.title, scenario = excluded.scenario,
+    options = excluded.options, explanation = excluded.explanation, key_points = excluded.key_points;
 
 -- ======================================================== Part 2: demo users
 -- Passwords: budi@legaloo.id / legaloo123, siti.rahma@gmail.com / hukum2026 (bcrypt, cost 12)
-delete from users where lower(email) in ('budi@legaloo.id', 'siti.rahma@gmail.com');
+delete from users where lower(email) in ('budi@legaloo.id', 'siti.rahma@gmail.com')
+   or lower(email) like '%@demo.legaloo.id';
 
 insert into users (id, name, email, password_hash, daily_goal_minutes) values
   ('11111111-1111-4111-8111-111111111111', 'Budi Santoso',   'budi@legaloo.id',      '$2b$12$qOSwwJsxUngmDP9iip4Q/.8JOOqh/asT7fsDW.z5z/I37pB5/KL6u', 10),
   ('22222222-2222-4222-8222-222222222222', 'Siti Rahmawati', 'siti.rahma@gmail.com', '$2b$12$rgBXwNyhqY7FscsNe3v3Z.WbXwMPUrR9AlMoCqb9MqLfS7FIEaY36', 10);
 
--- Budi mirrors the app's DummyData: course 1 levels 1-2 done (level 3 ACTIVE), course 2 level 1 done.
--- Most recent completion is in course 1, so course 1 is his current course (Unit 2).
-insert into level_completions (user_id, course_id, level_position, correct, completed_at) values
-  ('11111111-1111-4111-8111-111111111111', 2, 1, true, now() - interval '5 days'),
-  ('11111111-1111-4111-8111-111111111111', 1, 1, true, now() - interval '3 days'),
-  ('11111111-1111-4111-8111-111111111111', 1, 2, true, now() - interval '1 day');
+-- Budi: course 1 levels 1-2 done (level 3 ACTIVE), as in the app's DummyData, and all of
+-- course 2 done earlier, so its Judge cases are unlocked for the demo. His most recent
+-- completion is in course 1, so course 1 is still his current course (Unit 2).
+-- Stars: course 2 = 3+3+2+3+2, course 1 = 3+2 -> 18. Course 2 level 5 (PRACTICE) has 2
+-- stars, so replaying it with 3/3 in the demo adds a star and passes Rina A. (also 18,
+-- reached earlier) on the leaderboard.
+insert into level_completions (user_id, course_id, level_position, correct, completed_at, stars, stars_updated_at)
+select '11111111-1111-4111-8111-111111111111', c, p, s = 3, now() - d * interval '1 day', s, now() - d * interval '1 day'
+from (values (2, 1, 3, 12), (2, 2, 3, 11), (2, 3, 2, 10), (2, 4, 3, 9), (2, 5, 2, 8),
+             (1, 1, 3, 3), (1, 2, 2, 1)) as v(c, p, s, d);
 
 -- Budi: goal met on each of the previous 7 days, 6 of 10 minutes today -> streak 7, bar 6/10.
 insert into study_log (user_id, study_date, minutes)
@@ -118,5 +148,42 @@ select '11111111-1111-4111-8111-111111111111',
 from generate_series(0, 7) as d;
 
 -- Siti is a fresh account: no completions, no study log (every course starts at level 1).
+
+-- Fictional learners for the leaderboard. They can't log in (the password hash is not
+-- bcrypt). Each completes levels in order (course number, position) with 3 stars each
+-- until `total` is reached; their newest star is `d` days ago (the tie-break).
+insert into users (id, name, email, password_hash, daily_goal_minutes)
+select id, name, email, '!', 10
+from (values
+  ('33333333-0000-4000-8000-000000000001'::uuid, 'Dimas Pratama',  'dimas@demo.legaloo.id'),
+  ('33333333-0000-4000-8000-000000000002'::uuid, 'Ayu Lestari',    'ayu@demo.legaloo.id'),
+  ('33333333-0000-4000-8000-000000000003'::uuid, 'Fajar Nugroho',  'fajar@demo.legaloo.id'),
+  ('33333333-0000-4000-8000-000000000004'::uuid, 'Putri Maharani', 'putri@demo.legaloo.id'),
+  ('33333333-0000-4000-8000-000000000005'::uuid, 'Rina Amelia',    'rina@demo.legaloo.id'),
+  ('33333333-0000-4000-8000-000000000006'::uuid, 'Bagus Setiawan', 'bagus@demo.legaloo.id'),
+  ('33333333-0000-4000-8000-000000000007'::uuid, 'Nadia Kusuma',   'nadia@demo.legaloo.id'),
+  ('33333333-0000-4000-8000-000000000008'::uuid, 'Rizky Hidayat',  'rizky@demo.legaloo.id')
+) as v(id, name, email);
+
+with learner(id, total, d) as (values
+  ('33333333-0000-4000-8000-000000000001'::uuid, 34, 2),
+  ('33333333-0000-4000-8000-000000000002'::uuid, 29, 4),
+  ('33333333-0000-4000-8000-000000000003'::uuid, 25, 2),
+  ('33333333-0000-4000-8000-000000000004'::uuid, 22, 6),
+  ('33333333-0000-4000-8000-000000000005'::uuid, 18, 3),
+  ('33333333-0000-4000-8000-000000000006'::uuid, 15, 5),
+  ('33333333-0000-4000-8000-000000000007'::uuid, 11, 1),
+  ('33333333-0000-4000-8000-000000000008'::uuid,  6, 2)
+),
+lv as (
+  select l.course_id, l.position, row_number() over (order by c.number, l.position) as n
+  from levels l join courses c on c.id = l.course_id
+)
+insert into level_completions (user_id, course_id, level_position, correct, completed_at, stars, stars_updated_at)
+select learner.id, lv.course_id, lv.position, true,
+       now() - learner.d * interval '1 day' - (100 - lv.n) * interval '1 hour',
+       least(3, learner.total - 3 * (lv.n - 1)),
+       now() - learner.d * interval '1 day' - (100 - lv.n) * interval '1 hour'
+from learner join lv on lv.n <= ceil(learner.total / 3.0);
 
 commit;

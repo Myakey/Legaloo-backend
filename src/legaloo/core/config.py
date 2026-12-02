@@ -1,5 +1,6 @@
 from functools import lru_cache
 
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -33,6 +34,16 @@ class Settings(BaseSettings):
     # Auth (HS256 JWT). Must be set in every environment; tokens can't be issued without it.
     jwt_secret: str = ""
     jwt_expire_days: int = 30
+
+    @field_validator(
+        "database_url", "gemini_api_key", "embedding_model", "llm_model", "jwt_secret"
+    )
+    @classmethod
+    def _strip(cls, v: str) -> str:
+        # Values pasted into a dashboard often carry a trailing newline, spaces or
+        # quotes. A newline in the Gemini key makes httpx refuse the header
+        # ("Illegal header value") before any request is sent.
+        return v.strip().strip("\"'").strip()
 
     @property
     def llm_models(self) -> list[str]:

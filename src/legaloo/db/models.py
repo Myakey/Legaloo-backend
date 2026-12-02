@@ -18,6 +18,7 @@ from sqlalchemy import (
     ForeignKeyConstraint,
     Index,
     Integer,
+    SmallInteger,
     Text,
     UniqueConstraint,
     cast,
@@ -129,7 +130,8 @@ class LessonStep(Base):
         UniqueConstraint("course_id", "level_position", "position"),
         CheckConstraint("position > 0", name="lesson_steps_position_check"),
         CheckConstraint(
-            "kind in ('READ', 'EXAMPLES', 'QUIZ')", name="lesson_steps_kind_check"
+            "kind in ('READ', 'EXAMPLES', 'QUIZ', 'SPOT')",
+            name="lesson_steps_kind_check",
         ),
     )
 
@@ -138,7 +140,9 @@ class LessonStep(Base):
     level_position: Mapped[int] = mapped_column(Integer)
     position: Mapped[int] = mapped_column(Integer)
     kind: Mapped[str] = mapped_column(Text)
-    mode_label: Mapped[str] = mapped_column(Text)  # 'MODE BACA' | 'MODE KUIS'
+    mode_label: Mapped[str] = mapped_column(
+        Text
+    )  # 'MODE BACA' | 'MODE KUIS' | 'MODE MAIN'
     title: Mapped[str | None] = mapped_column(Text)
     content: Mapped[dict[str, Any]] = mapped_column(JSONB)  # keys already camelCase
     mascot_message: Mapped[str | None] = mapped_column(Text)
@@ -155,6 +159,7 @@ class LevelCompletion(Base):
             onupdate="CASCADE",  # admin renumbering moves steps/completions too
         ),
         Index("level_completions_user_recent", "user_id", text("completed_at desc")),
+        CheckConstraint("stars between 0 and 3", name="level_completions_stars_check"),
     )
 
     user_id: Mapped[uuid.UUID] = mapped_column(
@@ -170,6 +175,10 @@ class LevelCompletion(Base):
     completed_at: Mapped[datetime] = mapped_column(
         TIMESTAMP(timezone=True), server_default=func.now()
     )
+    # Best result over all plays (1-3 once completed). Never goes down.
+    stars: Mapped[int] = mapped_column(SmallInteger, server_default="0")
+    # When `stars` last increased: the leaderboard tie-break.
+    stars_updated_at: Mapped[datetime | None] = mapped_column(TIMESTAMP(timezone=True))
 
 
 class StudyLog(Base):
@@ -181,6 +190,84 @@ class StudyLog(Base):
     )
     study_date: Mapped[date] = mapped_column(Date, primary_key=True)  # Asia/Jakarta day
     minutes: Mapped[int] = mapped_column(Integer, server_default="0")
+
+
+class JudgeCase(Base):
+    """A "Jadi Hakim" case. Unlocks when every level of its course is completed."""
+
+    __tablename__ = "judge_cases"
+    __table_args__ = (
+        UniqueConstraint("course_id", "position"),
+        CheckConstraint("position > 0", name="judge_cases_position_check"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    course_id: Mapped[int] = mapped_column(ForeignKey("courses.id", ondelete="CASCADE"))
+    position: Mapped[int] = mapped_column(Integer)
+    title: Mapped[str] = mapped_column(Text)
+    scenario: Mapped[str] = mapped_column(Text)
+    # [{text, correct}] x4, exactly one correct (same shape as a QUIZ). The app
+    # grades the verdict offline, so it is sent to the app like quiz answers.
+    options: Mapped[list[dict[str, Any]]] = mapped_column(JSONB)
+    # Shown after the verdict: why the right verdict is right.
+    explanation: Mapped[str] = mapped_column(Text)
+    # 2-3 admin-written points the reasoning should cover (the AI grading rubric).
+    key_points: Mapped[list[str]] = mapped_column(JSONB)
+
+
+class JudgeAttempt(Base):
+    """Best Judge result per user and case. Stars never go down."""
+
+    __tablename__ = "judge_attempts"
+    __table_args__ = (
+        CheckConstraint(
+            "best_stars between 0 and 3", name="judge_attempts_stars_check"
+        ),
+    )
+
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    case_id: Mapped[int] = mapped_column(
+        ForeignKey("judge_cases.id", ondelete="CASCADE"), primary_key=True
+    )
+    best_stars: Mapped[int] = mapped_column(SmallInteger, server_default="0")
+    verdict_correct: Mapped[bool] = mapped_column(server_default="false")
+    points_covered: Mapped[int] = mapped_column(SmallInteger, server_default="0")
+    attempts: Mapped[int] = mapped_column(Integer, server_default="0")
+    stars_updated_at: Mapped[datetime | None] = mapped_column(TIMESTAMP(timezone=True))
+    updated_at: Mapped[datetime] = mapped_column(
+        TIMESTAMP(timezone=True), server_default=func.now()
+    )
+
+
+class AiTokenUsage(Base):
+    """Token Hakim spent per user per WIB day. The daily allowance is computed."""
+
+    __tablename__ = "ai_token_usage"
+    __table_args__ = (CheckConstraint("used >= 0", name="ai_token_usage_used_check"),)
+
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    usage_date: Mapped[date] = mapped_column(Date, primary_key=True)  # Asia/Jakarta day
+    used: Mapped[int] = mapped_column(Integer, server_default="0")
+
+
+class SyncEvent(Base):
+    """Client-generated ids of results already applied, so a retried or re-synced
+    offline result is never counted twice (minutes would double otherwise)."""
+
+    __tablename__ = "sync_events"
+
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    client_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    kind: Mapped[str] = mapped_column(Text)
+    received_at: Mapped[datetime] = mapped_column(
+        TIMESTAMP(timezone=True), server_default=func.now()
+    )
 
 
 class Document(Base):

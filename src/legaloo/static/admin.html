@@ -445,8 +445,20 @@ async function renderCourse(id) {
 }
 
 // ---------------------------------------------------------------- level editor
-const MASCOT_DEFAULT = { READ: "Ayo kita lanjut!", EXAMPLES: "Perhatikan contohnya ya!", QUIZ: "Pilih jawabanmu!" };
+const MASCOT_DEFAULT = { READ: "Ayo kita lanjut!", EXAMPLES: "Perhatikan contohnya ya!", QUIZ: "Pilih jawabanmu!", SPOT: "Ketuk yang melanggar!" };
+const GRADED = ["QUIZ", "SPOT"]; // challenge steps (mirrors game_rules.GRADED_KINDS)
+const isGraded = (k) => GRADED.includes(k);
+function spotDiff(scene) {
+  const spots = (meta.scenes.find((x) => x.key === scene) || { spots: [] }).spots;
+  return { spot: spots.length ? spots[0].key : "", label: "", explanation: "" };
+}
 function template(kind) {
+  if (kind === "SPOT") {
+    const scene = meta.scenes.length ? meta.scenes[0].key : "";
+    return { kind, title: "", mascotMessage: MASCOT_DEFAULT.SPOT, content: {
+      instruction: "Temukan semua pelanggaran di gambar kanan!", scene, differences: [spotDiff(scene)],
+      maxMistakes: 3, feedbackCorrect: "Hebat! ", feedbackWrong: "Belum semua ketemu. " } };
+  }
   if (kind === "READ") return { kind, title: "", mascotMessage: MASCOT_DEFAULT.READ, content: { paragraphs: [""] } };
   if (kind === "EXAMPLES") return { kind, title: "", mascotMessage: MASCOT_DEFAULT.EXAMPLES, content: { examples: [
     { label: "CONTOH BAIK", tone: "GOOD", caption: "", illustration: null },
@@ -531,12 +543,12 @@ function switchType(t) {
   const d = ed.draft;
   d.type = t;
   if (!structureOk(d).ok) {
-    if (t === "PRACTICE" && confirm("Level PRACTICE berisi tepat 3 kuis. Ganti langkah-langkah sekarang dengan 3 kuis (kuis yang sudah ada dipakai lebih dulu)?")) {
-      const quizzes = d.steps.filter((s) => s.kind === "QUIZ").slice(0, 3);
+    if (t === "PRACTICE" && confirm("Level PRACTICE berisi tepat 3 tantangan (kuis/game). Ganti langkah-langkah sekarang dengan 3 tantangan (yang sudah ada dipakai lebih dulu)?")) {
+      const quizzes = d.steps.filter((s) => isGraded(s.kind)).slice(0, 3);
       while (quizzes.length < 3) quizzes.push(template("QUIZ"));
       d.steps = quizzes;
-    } else if (t === "LESSON" && confirm("Level LESSON berisi 1-2 materi lalu 1 kuis. Ganti dengan 1 materi baca + kuis pertama yang ada?")) {
-      d.steps = [template("READ"), d.steps.find((s) => s.kind === "QUIZ") || template("QUIZ")];
+    } else if (t === "LESSON" && confirm("Level LESSON berisi 1-2 materi lalu 1 tantangan. Ganti dengan 1 materi baca + tantangan pertama yang ada?")) {
+      d.steps = [template("READ"), d.steps.find((s) => isGraded(s.kind)) || template("QUIZ")];
     }
   }
   ed.previewIdx = 0;
@@ -596,6 +608,42 @@ function stepCard(s, i) {
           h("button", { class: "btn danger", disabled: exs.length <= 1, onclick: () => { exs.splice(j, 1); drawEditor(); changed(); } }, "Hapus contoh"));
       }),
       h("button", { class: "btn", disabled: exs.length >= 4, onclick: () => { exs.push({ label: "CONTOH BAIK", tone: "GOOD", caption: "", illustration: null }); drawEditor(); changed(); } }, "+ Contoh"));
+  } else if (s.kind === "SPOT") {
+    const c = s.content;
+    const scene = meta.scenes.find((x) => x.key === c.scene) || { spots: [] };
+    const diffs = c.differences;
+    body = h("div", {},
+      h("p", { class: "muted small" }, meta.rules.SPOT),
+      h("label", { class: "f", "data-field": f + ".content.instruction" }, "Instruksi", txt(c, "instruction", { max: 200 })),
+      h("div", { class: "two" },
+        h("label", { class: "f", "data-field": f + ".content.scene" }, "Adegan",
+          h("select", { value: c.scene, onchange: (e) => {
+            if (!confirm("Mengganti adegan akan mengosongkan daftar perbedaan. Lanjut?")) { e.target.value = c.scene; return; }
+            c.scene = e.target.value; c.differences = [spotDiff(c.scene)]; drawEditor(); changed();
+          } }, meta.scenes.map((sc) => h("option", { value: sc.key }, sc.key + " — " + sc.description)))),
+        h("label", { class: "f", "data-field": f + ".content.maxMistakes" }, "Batas salah ketuk ", h("span", { class: "hint muted" }, "(0–5)"),
+          h("input", { type: "number", min: 0, max: 5, value: c.maxMistakes, oninput: (e) => { c.maxMistakes = e.target.value === "" ? "" : Number(e.target.value); changed(); } }))),
+      h("div", { "data-field": f + ".content.differences" },
+        h("div", { class: "f" }, "Perbedaan ", h("span", { class: "hint muted" }, "(1–5; gambar kanan melanggar aturan di titik ini)")),
+        diffs.map((d, j) => {
+          const df = f + ".content.differences." + j;
+          return h("div", { class: "sub", "data-field": df },
+            h("div", { class: "two" },
+              h("label", { class: "f", "data-field": df + ".spot" }, "Titik",
+                h("select", { value: d.spot, onchange: (e) => { d.spot = e.target.value; changed(); } },
+                  scene.spots.map((sp) => h("option", { value: sp.key }, sp.key + " — " + sp.description)))),
+              h("label", { class: "f", "data-field": df + ".label" }, "Label", txt(d, "label", { max: 120 }))),
+            h("label", { class: "f", "data-field": df + ".explanation" }, "Penjelasan aturan", txt(d, "explanation", { area: true, rows: 2 })),
+            h("button", { class: "btn danger", disabled: diffs.length <= 1, onclick: () => { diffs.splice(j, 1); drawEditor(); changed(); } }, "Hapus perbedaan"));
+        }),
+        h("button", { class: "btn", disabled: diffs.length >= Math.min(5, scene.spots.length), onclick: () => {
+          const used = diffs.map((d) => d.spot);
+          const free = scene.spots.find((sp) => !used.includes(sp.key));
+          diffs.push({ spot: free ? free.key : "", label: "", explanation: "" }); drawEditor(); changed();
+        } }, "+ Perbedaan")),
+      h("div", { class: "two" },
+        h("label", { class: "f", "data-field": f + ".content.feedbackCorrect" }, "Umpan balik jika berhasil", txt(c, "feedbackCorrect", { area: true, rows: 2 })),
+        h("label", { class: "f", "data-field": f + ".content.feedbackWrong" }, "Umpan balik jika gagal", txt(c, "feedbackWrong", { area: true, rows: 2 }))));
   } else {
     const q = s.content;
     const group = "correct-" + i;
@@ -616,7 +664,7 @@ function stepCard(s, i) {
   return h("div", { class: "step", "data-step": i, "data-field": f, onfocusin: focus },
     h("div", { class: "step-head" },
       h("span", { class: "kind" }, "Langkah " + (i + 1)), kindSel,
-      h("span", { class: "chip" + (s.kind === "QUIZ" ? " quiz" : "") }, meta.modeLabels[s.kind]),
+      h("span", { class: "chip" + (isGraded(s.kind) ? " quiz" : "") }, meta.modeLabels[s.kind]),
       h("span", { class: "grow" }),
       h("button", { class: "btn icon", "aria-label": "Naikkan langkah " + (i + 1), disabled: i === 0, onclick: () => moveStep(i, -1) }, "↑"),
       h("button", { class: "btn icon", "aria-label": "Turunkan langkah " + (i + 1), disabled: i === n - 1, onclick: () => moveStep(i, 1) }, "↓"),
@@ -638,11 +686,11 @@ function highlightCard() {
 function structureOk(d) {
   const kinds = d.steps.map((s) => s.kind);
   if (d.type === "PRACTICE") {
-    return { ok: kinds.length === 3 && kinds.every((k) => k === "QUIZ"), text: "Tepat 3 langkah kuis (sekarang " + kinds.filter((k) => k === "QUIZ").length + " kuis dari " + kinds.length + " langkah)" };
+    return { ok: kinds.length === 3 && kinds.every(isGraded), text: "Tepat 3 tantangan kuis/game (sekarang " + kinds.filter(isGraded).length + " tantangan dari " + kinds.length + " langkah)" };
   }
   const material = kinds.slice(0, -1);
-  return { ok: kinds.length >= 2 && kinds.length <= 3 && kinds[kinds.length - 1] === "QUIZ" && material.every((k) => k !== "QUIZ"),
-    text: "1–2 langkah materi, lalu diakhiri tepat 1 kuis" };
+  return { ok: kinds.length >= 2 && kinds.length <= 3 && isGraded(kinds[kinds.length - 1]) && !material.some(isGraded),
+    text: "1–2 langkah materi, lalu diakhiri tepat 1 tantangan (kuis/game)" };
 }
 function stepProblem(s, i) {
   const n = "Langkah " + (i + 1) + ": ";
@@ -651,6 +699,14 @@ function stepProblem(s, i) {
     if (s.content.paragraphs.some(blank)) return n + "ada paragraf kosong";
   } else if (s.kind === "EXAMPLES") {
     if (s.content.examples.some((e) => blank(e.label) || blank(e.caption))) return n + "label dan keterangan contoh wajib diisi";
+  } else if (s.kind === "SPOT") {
+    const c = s.content;
+    const spots = c.differences.map((d) => d.spot);
+    if (blank(c.instruction)) return n + "instruksi kosong";
+    if (c.differences.some((d) => blank(d.spot) || blank(d.label) || blank(d.explanation))) return n + "titik, label dan penjelasan perbedaan wajib diisi";
+    if (new Set(spots).size !== spots.length) return n + "titik perbedaan tidak boleh dobel";
+    if (!Number.isInteger(c.maxMistakes) || c.maxMistakes < 0 || c.maxMistakes > 5) return n + "batas salah ketuk harus 0–5";
+    if (blank(c.feedbackCorrect) || blank(c.feedbackWrong)) return n + "umpan balik wajib diisi";
   } else {
     const q = s.content;
     if (blank(q.question)) return n + "pertanyaan kosong";
@@ -697,6 +753,18 @@ function drawPreview() {
         h("div", { class: "illu" }, il ? ["🖼 " + il.key, h("br"), il.description] : "Tanpa gambar"),
         h("div", { class: "small" }, ph(e.caption, "(keterangan kosong)")));
     });
+  } else if (s.kind === "SPOT") {
+    const c = s.content;
+    const sc = meta.scenes.find((x) => x.key === c.scene);
+    body = [h("p", {}, h("strong", {}, ph(c.instruction, "(instruksi kosong)"))),
+      h("div", { class: "two" },
+        h("div", { class: "illu" }, "🖼 " + c.scene, h("br"), "Kiri: semua tertib"),
+        h("div", { class: "illu" }, "🖼 " + c.scene, h("br"), "Kanan: " + c.differences.length + " pelanggaran")),
+      h("p", { class: "muted small" }, (sc ? sc.description : "") + " · boleh salah ketuk " + c.maxMistakes + "x"),
+      c.differences.map((d, j) => h("button", {
+        class: "qopt" + (ed.answer === j ? " right" : ""), onclick: () => { ed.answer = j; drawPreview(); } },
+        "🔍 " + (d.label && d.label.trim() ? d.label : "(perbedaan " + (j + 1) + ")"))),
+      ed.answer == null || !c.differences[ed.answer] ? null : h("div", { class: "feedback right" }, c.differences[ed.answer].explanation)];
   } else {
     const q = s.content;
     body = [h("p", {}, h("strong", {}, ph(q.question, "(pertanyaan kosong)"))),
@@ -709,7 +777,7 @@ function drawPreview() {
   }
   phone.replaceChildren(
     h("div", { class: "phone-top" },
-      h("span", { class: "chip" + (s.kind === "QUIZ" ? " quiz" : "") }, meta.modeLabels[s.kind]),
+      h("span", { class: "chip" + (isGraded(s.kind) ? " quiz" : "") }, meta.modeLabels[s.kind]),
       h("span", { class: "muted small" }, (i + 1) + "/" + steps.length)),
     h("div", { class: "phone-body" }, s.title && s.title.trim() ? h("h3", {}, s.title) : null, body),
     s.mascotMessage && s.mascotMessage.trim() ? h("div", { class: "mascot" }, h("div", { class: "face", "aria-hidden": "true" }, "⚖️"), h("div", { class: "say" }, s.mascotMessage)) : null);

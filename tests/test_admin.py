@@ -99,7 +99,7 @@ def test_admin_requires_admin_role(
     r = client.get("/admin/meta", headers=admin_auth)
     assert r.status_code == 200
     meta = r.json()
-    assert meta["stepKinds"] == ["READ", "EXAMPLES", "QUIZ"]
+    assert meta["stepKinds"] == ["READ", "EXAMPLES", "QUIZ", "SPOT"]
     assert {i["key"] for i in meta["illustrations"]} == {
         "CROSSING_GREEN",
         "CROSSING_RED_CAR",
@@ -194,6 +194,78 @@ def test_good_structures() -> None:
     admin_service.check_structure("LESSON", ["READ", "QUIZ"])
     admin_service.check_structure("LESSON", ["READ", "EXAMPLES", "QUIZ"])
     admin_service.check_structure("PRACTICE", ["QUIZ"] * 3)
+    admin_service.check_structure("LESSON", ["READ", "SPOT"])
+    admin_service.check_structure("PRACTICE", ["QUIZ", "SPOT", "QUIZ"])
+
+
+def spot(**content: Any) -> StepIn:
+    base = {
+        "instruction": "Temukan 2 perbedaan!",
+        "scene": "STREET",
+        "differences": [
+            {
+                "spot": "RIDER_HELMET",
+                "label": "Tanpa helm",
+                "explanation": "Wajib helm.",
+            },
+            {
+                "spot": "PEDESTRIAN_LIGHT",
+                "label": "Lampu merah",
+                "explanation": "Tunggu.",
+            },
+        ],
+        "feedbackCorrect": "Hebat!",
+        "feedbackWrong": "Coba lagi.",
+    }
+    return StepIn(kind="SPOT", content={**base, **content})
+
+
+def test_spot_step_is_normalized() -> None:
+    step = admin_service.validate_step(spot(extra="dropped"), "steps.1")
+    assert step.mode_label == "MODE MAIN"
+    assert step.content["maxMistakes"] == 3  # default
+    assert "extra" not in step.content
+    assert [d["spot"] for d in step.content["differences"]] == [
+        "RIDER_HELMET",
+        "PEDESTRIAN_LIGHT",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("content", "field"),
+    [
+        ({"scene": "MOON"}, "steps.1.content.scene"),
+        ({"differences": []}, "steps.1.content.differences"),
+        (
+            {"differences": [{"spot": "DESK", "label": "x", "explanation": "y"}]},
+            "steps.1.content.differences.0.spot",
+        ),
+        (
+            {
+                "differences": [
+                    {"spot": "RIDER_HELMET", "label": "a", "explanation": "b"},
+                    {"spot": "RIDER_HELMET", "label": "c", "explanation": "d"},
+                ]
+            },
+            "steps.1.content.differences.1.spot",
+        ),
+        ({"maxMistakes": 9}, "steps.1.content.maxMistakes"),
+        ({"maxMistakes": True}, "steps.1.content.maxMistakes"),
+        ({"instruction": " "}, "steps.1.content.instruction"),
+    ],
+)
+def test_bad_spot_points_at_field(content: dict, field: str) -> None:
+    assert _err(admin_service.validate_step, spot(**content), "steps.1").field == field
+
+
+def test_meta_lists_scenes(client: TestClient, admin_auth: dict[str, str]) -> None:
+    meta = client.get("/admin/meta", headers=admin_auth).json()
+    street = next(sc for sc in meta["scenes"] if sc["key"] == "STREET")
+    assert {
+        "key": "RIDER_HELMET",
+        "description": street["spots"][2]["description"],
+    } in street["spots"]
+    assert meta["modeLabels"]["SPOT"] == "MODE MAIN"
 
 
 # ------------------------------------------------------------------------ routes

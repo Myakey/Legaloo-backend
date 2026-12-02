@@ -74,14 +74,17 @@ found, 422 invalid data, 500 server error.
 `GET /admin/meta` →
 
 ```json
-{"levelTypes":["LESSON","PRACTICE"],"stepKinds":["READ","EXAMPLES","QUIZ"],
- "modeLabels":{"READ":"MODE BACA","EXAMPLES":"MODE BACA","QUIZ":"MODE KUIS"},
+{"levelTypes":["LESSON","PRACTICE"],"stepKinds":["READ","EXAMPLES","QUIZ","SPOT"],
+ "modeLabels":{"READ":"MODE BACA","EXAMPLES":"MODE BACA","QUIZ":"MODE KUIS","SPOT":"MODE MAIN"},
  "exampleTones":["GOOD","BAD"],
  "illustrations":[{"key":"CROSSING_GREEN","description":"Lampu penyeberangan hijau, tidak ada mobil"},
                   {"key":"CROSSING_RED_CAR","description":"Lampu penyeberangan merah, ada mobil datang"}],
- "rules":{"LESSON":"1-2 langkah READ/EXAMPLES, lalu tepat 1 langkah QUIZ di akhir.",
-          "PRACTICE":"Tepat 3 langkah QUIZ.",
+ "scenes":[{"key":"STREET","description":"Jalan raya dengan zebra cross, lampu pejalan kaki dan motor",
+            "spots":[{"key":"PEDESTRIAN_LIGHT","description":"Anak menyeberang saat lampu pejalan kaki merah"}, ...]}],
+ "rules":{"LESSON":"1-2 langkah READ/EXAMPLES, lalu tepat 1 tantangan (QUIZ atau SPOT) di akhir.",
+          "PRACTICE":"Tepat 3 tantangan (QUIZ atau SPOT).",
           "QUIZ":"Tepat 4 pilihan jawaban, tepat 1 yang benar.",
+          "SPOT":"Pilih 1 adegan dan 1-5 perbedaan. ...",
           "position":"Posisi level = nomor level di aplikasi (1, 2, 3, ...). Menyisipkan, menghapus atau mengurutkan ulang menggeser level lain.",
           "visibility":"Kursus tanpa level tidak tampil di aplikasi.",
           "delete":"Menghapus kursus atau level juga menghapus progres pelajar di sana."}}
@@ -166,6 +169,14 @@ type StepIn =
   | { kind: "QUIZ";     title?: string | null; mascotMessage?: string | null;
       content: { question: string;                               // max 300 chars
                  options: { text: string; correct: boolean }[];  // exactly 4, exactly 1 correct
+                 feedbackCorrect: string; feedbackWrong: string } }
+  | { kind: "SPOT";     title?: string | null; mascotMessage?: string | null;   // spot the difference
+      content: { instruction: string;                            // max 200 chars
+                 scene: string;                                  // key from /admin/meta scenes
+                 differences: { spot: string;                    // a spot key of that scene, unique
+                                label: string;                   // max 120 chars
+                                explanation: string }[];         // 1–5 differences
+                 maxMistakes?: number;                           // 0–5 wrong taps allowed, default 3
                  feedbackCorrect: string; feedbackWrong: string } };
 ```
 
@@ -173,8 +184,9 @@ Don't send `modeLabel` or `position`: the backend derives them. Limits: titles �
 `mascotMessage` ≤ 200, texts ≤ 1000, option text ≤ 200. Empty strings count as missing.
 
 **Structure rules per level type:**
-- `LESSON`: 1–2 material steps (`READ` or `EXAMPLES`), then **exactly one `QUIZ` as the last step**.
-- `PRACTICE`: **exactly 3 `QUIZ`** steps.
+- `QUIZ` and `SPOT` are challenge steps.
+- `LESSON`: 1–2 material steps (`READ` or `EXAMPLES`), then **exactly one challenge as the last step**.
+- `PRACTICE`: **exactly 3 challenges**.
 
 ## Pages
 
@@ -197,6 +209,8 @@ Don't send `modeLabel` or `position`: the backend derives them. Limits: titles �
        illustration picker built from `/admin/meta` (show the description; "Tanpa gambar" = null).
      - QUIZ: question, exactly 4 option inputs, each with a radio "jawaban benar" (one radio group
        forces exactly one correct answer), feedback for correct and for wrong.
+     - SPOT: instruction, a scene picker and a list of 1–5 differences (spot picker limited to that
+       scene's spots, label, explanation), wrong taps allowed, feedback for success and failure.
    - Steps can be added (choose kind), removed and dragged to reorder. Show the structure rule for
      the current type from `meta.rules` and a live checklist (for example "✓ diakhiri 1 kuis").
      Disable Save while the client-side checks fail, but still show backend errors if they come.

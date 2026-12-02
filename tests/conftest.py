@@ -28,11 +28,13 @@ from legaloo.db import session
 from legaloo.main import app
 from legaloo.repositories import (
     course_repository,
+    game_repository,
     lesson_repository,
     progress_repository,
     user_repository,
 )
 from legaloo.repositories.course_repository import CourseState, LevelState
+from legaloo.repositories.game_repository import JudgeCaseRow, RankRow
 from legaloo.repositories.lesson_repository import StepRow
 from legaloo.repositories.progress_repository import DayRow, StudyStats
 from legaloo.repositories.user_repository import EmailTakenError, UserRow
@@ -69,6 +71,17 @@ COURSES = {
     2: ("Aturan Sekolah", 1, "KURSUS 2, UNIT 1", ["LESSON", "LESSON", "PRACTICE"]),
 }
 
+JUDGE_CASE = JudgeCaseRow(
+    id=7,
+    course_id=2,
+    position=1,
+    title="Kasus Meja Dicoret",
+    scenario="Raka mencoret meja kelas.",
+    options=[{"text": t, "correct": i == 1} for i, t in enumerate("ABCD")],
+    explanation="Fasilitas sekolah milik bersama.",
+    key_points=["Meja milik bersama", "Merusak fasilitas melanggar tata tertib"],
+)
+
 
 @dataclass
 class FakeDB:
@@ -78,11 +91,17 @@ class FakeDB:
     minutes_today: dict[str, int] = field(default_factory=dict)
     past_streak: dict[str, int] = field(default_factory=dict)  # days met before today
     recorded: list[tuple[Any, ...]] = field(default_factory=list)
+    stars: dict[tuple[str, int, int], int] = field(default_factory=dict)  # best
+    judge_best: dict[tuple[str, int], int] = field(default_factory=dict)
+    tokens_used: dict[str, int] = field(default_factory=dict)
+    claimed: set[tuple[str, Any]] = field(default_factory=set)
     _clock: int = 0
 
-    def complete(self, uid: str, course_id: int, pos: int) -> None:
+    def complete(self, uid: str, course_id: int, pos: int, stars: int = 3) -> None:
         self._clock += 1
         self.completions[(uid, course_id, pos)] = self._clock
+        key = (uid, course_id, pos)
+        self.stars[key] = max(self.stars.get(key, 0), stars)
 
     # --- user_repository
     async def get_by_email(self, email: str) -> UserRow | None:
@@ -128,14 +147,17 @@ class FakeDB:
                     else "ACTIVE"
                     if i + 1 == first_open
                     else "LOCKED",
+                    stars=self.stars.get((uid, cid, i + 1), 0),
                 )
                 for i, t in enumerate(types)
             ]
             n_done = sum(lv.state == "COMPLETED" for lv in levels)
+            n_cases = int(JUDGE_CASE.course_id == cid)
             out.append(
                 CourseState(
                     cid, cid, title, unit, label, round(n_done / len(types), 2),
-                    cid == current, levels,
+                    cid == current, levels, sum(lv.stars for lv in levels),
+                    n_cases, self.judge_best.get((uid, JUDGE_CASE.id), 0) * n_cases,
                 )
             )  # fmt: skip
         return out
@@ -149,13 +171,21 @@ class FakeDB:
         return next((c for c in self._courses(uid) if c.id == course_id), None)
 
     # --- lesson_repository
-    async def get_steps(self, course_id: int, pos: int) -> list[StepRow]:
+    async def get_steps(
+        self, course_id: int, pos: int, session: Any = None
+    ) -> list[StepRow]:
         quiz = {
             "question": "Apa?",
             "options": [{"text": str(i), "correct": i == 0} for i in range(4)],
             "feedbackCorrect": "Benar!",
             "feedbackWrong": "Kurang tepat.",
         }
+        types = COURSES.get(course_id, ("", 0, "", []))[3]
+        if pos <= len(types) and types[pos - 1] == "PRACTICE":
+            return [
+                StepRow(i, "QUIZ", "MODE KUIS", None, "Pilih jawabanmu!", quiz)
+                for i in (1, 2, 3)
+            ]
         return [
             StepRow(
                 1, "READ", "MODE BACA", "Judul", "Ayo!", {"paragraphs": ["a", "b"]}
@@ -181,10 +211,63 @@ class FakeDB:
         pos: int,
         correct: bool,
         minutes: int,
-    ) -> None:
+        stars: int = 3,
+        played_at: Any = None,
+    ) -> int:
         self.recorded.append((course_id, pos, correct, minutes))
-        self.complete(uid, course_id, pos)
+        self.complete(uid, course_id, pos, stars)
         self.minutes_today[uid] = self.minutes_today.get(uid, 0) + minutes
+        return self.stars[(uid, course_id, pos)]
+
+    async def claim_client_id(
+        self, session: Any, uid: str, client_id: Any, kind: str
+    ) -> bool:
+        if (uid, client_id) in self.claimed:
+            return False
+        self.claimed.add((uid, client_id))
+        return True
+
+    # --- game_repository
+    async def total_stars(self, uid: str) -> int:
+        levels = sum(v for (u, _, _), v in self.stars.items() if u == uid)
+        return levels + sum(v for (u, _), v in self.judge_best.items() if u == uid)
+
+    async def tokens_used_today(self, uid: str) -> int:
+        return self.tokens_used.get(uid, 0)
+
+    async def reserve_token(self, uid: str, max_tokens: int) -> Any:
+        if self.tokens_used.get(uid, 0) >= max_tokens:
+            return None
+        self.tokens_used[uid] = self.tokens_used.get(uid, 0) + 1
+        return "today"
+
+    async def refund_token(self, uid: str, day: Any) -> None:
+        self.tokens_used[uid] -= 1
+
+    async def leaderboard(self, uid: str, top: int) -> list[RankRow]:
+        totals = {u.id: await self.total_stars(u.id) for u in self.users.values()}
+        ranked = sorted((t for t in totals.items() if t[1] > 0), key=lambda t: -t[1])
+        return [
+            RankRow(u, self.users[u].name, total, i)
+            for i, (u, total) in enumerate(ranked, start=1)
+            if i <= top or u == uid
+        ]
+
+    async def list_cases(self, course_id: int, uid: str) -> list[JudgeCaseRow]:
+        if course_id != JUDGE_CASE.course_id:
+            return []
+        best = self.judge_best.get((uid, JUDGE_CASE.id), 0)
+        return [JudgeCaseRow(**{**JUDGE_CASE.__dict__, "best_stars": best})]
+
+    async def get_case(self, case_id: int, session: Any = None) -> JudgeCaseRow | None:
+        return JUDGE_CASE if case_id == JUDGE_CASE.id else None
+
+    async def record_attempt(
+        self, session: Any, uid: str, case_id: int, stars: int, *_: Any
+    ) -> int:
+        key = (uid, case_id)
+        self.judge_best[key] = max(self.judge_best.get(key, 0), stars)
+        return self.judge_best[key]
 
 
 @pytest.fixture
@@ -206,6 +289,18 @@ def fake_db(monkeypatch: pytest.MonkeyPatch) -> FakeDB:
     monkeypatch.setattr(lesson_repository, "get_steps", db.get_steps)
     monkeypatch.setattr(progress_repository, "get_stats", db.get_stats)
     monkeypatch.setattr(progress_repository, "record_completion", db.record_completion)
+    monkeypatch.setattr(progress_repository, "claim_client_id", db.claim_client_id)
+    for name in (
+        "total_stars",
+        "tokens_used_today",
+        "reserve_token",
+        "refund_token",
+        "leaderboard",
+        "list_cases",
+        "get_case",
+        "record_attempt",
+    ):
+        monkeypatch.setattr(game_repository, name, getattr(db, name))
 
     @asynccontextmanager
     async def _tx():  # type: ignore[no-untyped-def]

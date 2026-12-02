@@ -32,9 +32,15 @@ def test_list_courses(client: TestClient, auth: dict[str, str]) -> None:
         "unitLabel": "KURSUS 1, UNIT 2",
         "isCurrent": True,
         "levels": c1["levels"],
+        "stars": 6,
+        "maxStars": 15,
+        "judgeUnlocked": False,
+        "judgeStars": 0,
+        "judgeMaxStars": 0,
     }
     assert _states(c1) == ["COMPLETED", "COMPLETED", "ACTIVE", "LOCKED", "LOCKED"]
-    assert set(c1["levels"][0]) == {"id", "type", "state", "title"}
+    assert set(c1["levels"][0]) == {"id", "type", "state", "title", "stars"}
+    assert [lv["stars"] for lv in c1["levels"]] == [3, 3, 0, 0, 0]
     assert courses[1]["isCurrent"] is False
     assert _states(courses[1]) == ["COMPLETED", "ACTIVE", "LOCKED"]
 
@@ -56,6 +62,8 @@ def test_progress(client: TestClient, auth: dict[str, str]) -> None:
     assert p["dailyGoalMinutes"] == 10
     assert p["currentCourseId"] == 1
     assert p["currentUnitNumber"] == 2
+    assert p["totalStars"] == 9
+    assert (p["tokensLeft"], p["tokensMax"]) == (7, 7)  # 2 + min(streak 7, 5)
     assert [d["label"] for d in p["week"]] == ["S", "S", "R", "K", "J", "S", "M"]
     assert [d["completed"] for d in p["week"]] == [True, True] + [False] * 5
 

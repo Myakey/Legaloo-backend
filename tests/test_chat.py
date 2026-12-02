@@ -201,3 +201,50 @@ async def test_search_drops_low_scores(monkeypatch: pytest.MonkeyPatch) -> None:
     assert (
         len(await document_repository.search_similar([0.0] * 768, min_score=0.5)) == 2
     )
+
+
+@pytest.mark.parametrize(
+    ("pieces", "expected"),
+    [
+        (
+            ["[LUAR] Legaloo ", "membantu belajar hukum."],
+            "Legaloo membantu belajar hukum.",
+        ),
+        (["[LU", "AR]", "Halo!"], "Halo!"),
+        ([" [LUAR]\n", "Halo!"], "Halo!"),
+        (["[", "Halo"], chat_service.GENERAL_NOTE_TEXT + "[Halo"),
+        (["Ya, ", "wajib."], chat_service.GENERAL_NOTE_TEXT + "Ya, wajib."),
+        (["[LU"], chat_service.FALLBACK_ANSWER),  # only a marker prefix: no answer
+        (["[LUAR]"], chat_service.FALLBACK_ANSWER),
+    ],
+)
+def test_general_note_skipped_for_marked_non_answers(
+    client: TestClient, gemini: dict[str, Any], pieces: list, expected: str
+) -> None:
+    gemini["chunks"] = []
+    gemini["pieces"] = pieces
+    assert _ask(client) == expected
+    assert "[LUAR]" in gemini["prompt"]
+
+
+def test_marker_rule_only_without_context(
+    client: TestClient, gemini: dict[str, Any]
+) -> None:
+    _ask(client)
+    assert "[LUAR]" not in gemini["prompt"]
+
+
+def test_blank_query_is_rejected(client: TestClient, gemini: dict[str, Any]) -> None:
+    r = client.post("/chat", json={"query": "   \n ", "voice_mode": False})
+    assert r.status_code == 422
+    assert gemini["prompt"] is None
+
+
+def test_voice_mode_never_streams_digits(
+    client: TestClient, gemini: dict[str, Any]
+) -> None:
+    gemini["pieces"] = ["Hubungi SAPA 1", "29 atau 112."]
+    answer = _ask(client, voice=True)
+    assert answer == "Hubungi SAPA satu dua sembilan atau satu satu dua."
+    gemini["pieces"] = ["Umur 17 tahun."]
+    assert _ask(client) == "Umur 17 tahun."  # text mode keeps digits

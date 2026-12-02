@@ -1,7 +1,7 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from .api.routes import admin, admin_ui, auth, chat, courses, health, lessons
+from .api.routes import admin, admin_ui, auth, chat, courses, game, health, lessons
 from .core.config import get_settings
 from .core.errors import install_error_handlers
 
@@ -22,6 +22,7 @@ app.include_router(health.router)
 app.include_router(auth.router)
 app.include_router(courses.router)
 app.include_router(lessons.router)
+app.include_router(game.router)
 app.include_router(chat.router)
 app.include_router(admin.router)
 app.include_router(admin_ui.router)

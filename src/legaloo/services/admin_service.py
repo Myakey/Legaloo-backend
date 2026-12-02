@@ -4,7 +4,8 @@ Android app can actually render, so a typo in the admin can't crash a lesson.
 Rejections are AppError(422, <Indonesian message>, field=<dotted path>), e.g.
 field="steps.2.content.options", so the Next.js form can point at the bad input.
 
-Adding a new kind of step (a drag-and-drop game, say) is a 4-place change, and
+SPOT (spot the difference) is the first game kind. Adding another (a drag-and-drop
+game, say) is a 4-place change, and
 the Android app must ship support for it first:
   1. STEP_KINDS / MODE_LABELS below and a `_check_<kind>` validator,
   2. the lesson_steps_kind_check constraint (migration + db/models.py),
@@ -30,13 +31,20 @@ from ..schemas.admin import (
     LevelCreate,
     LevelSummary,
     LevelUpdate,
+    SceneOut,
     StepIn,
     StepOut,
 )
+from .game_rules import GRADED_KINDS
 
 LEVEL_TYPES = ("LESSON", "PRACTICE")
-STEP_KINDS = ("READ", "EXAMPLES", "QUIZ")
-MODE_LABELS = {"READ": "MODE BACA", "EXAMPLES": "MODE BACA", "QUIZ": "MODE KUIS"}
+STEP_KINDS = ("READ", "EXAMPLES", "QUIZ", "SPOT")
+MODE_LABELS = {
+    "READ": "MODE BACA",
+    "EXAMPLES": "MODE BACA",
+    "QUIZ": "MODE KUIS",
+    "SPOT": "MODE MAIN",
+}
 EXAMPLE_TONES = ("GOOD", "BAD")
 
 # Keys the Android app maps to its own Compose Canvas drawings. Add a key here
@@ -46,7 +54,29 @@ ILLUSTRATIONS = {
     "CROSSING_RED_CAR": "Lampu penyeberangan merah, ada mobil datang",
 }
 
+# Scenes for SPOT (spot-the-difference) steps. The app draws each scene twice in
+# Compose Canvas: the left picture follows the rules, the right one breaks the
+# rule at every spot the step lists. The app owns the drawing and the tap areas,
+# so the admin only picks which spots differ. Add a scene or spot here only
+# after the app can draw it; unknown keys are rejected.
+SCENES: dict[str, dict[str, object]] = {
+    "STREET": {
+        "description": "Jalan raya dengan zebra cross, lampu pejalan kaki dan motor",
+        "spots": {
+            "PEDESTRIAN_LIGHT": "Anak menyeberang saat lampu pejalan kaki merah",
+            "ZEBRA_CROSS": "Orang menyeberang di luar zebra cross",
+            "RIDER_HELMET": "Pengendara motor tidak memakai helm",
+            "PASSENGER_HELMET": "Penumpang motor tidak memakai helm",
+            "UNDERAGE_RIDER": "Anak berseragam SMP mengendarai motor",
+            "PHONE_CROSSING": "Menyeberang sambil bermain HP",
+        },
+    },
+}
+
 QUIZ_OPTIONS = 4
+MAX_DIFFERENCES = 5
+MAX_MISTAKES = 5
+DEFAULT_MISTAKES = 3
 MAX_TITLE = 120
 MAX_TEXT = 1000
 MAX_MASCOT = 200
@@ -54,9 +84,11 @@ MAX_PARAGRAPHS = 8
 MAX_EXAMPLES = 4
 
 RULES = {
-    "LESSON": "1-2 langkah READ/EXAMPLES, lalu tepat 1 langkah QUIZ di akhir.",
-    "PRACTICE": "Tepat 3 langkah QUIZ.",
+    "LESSON": "1-2 langkah READ/EXAMPLES, lalu tepat 1 tantangan (QUIZ atau SPOT) di akhir.",
+    "PRACTICE": "Tepat 3 tantangan (QUIZ atau SPOT).",
     "QUIZ": f"Tepat {QUIZ_OPTIONS} pilihan jawaban, tepat 1 yang benar.",
+    "SPOT": f"Pilih 1 adegan dan 1-{MAX_DIFFERENCES} perbedaan. Gambar kanan melanggar "
+    "aturan di setiap perbedaan. Anak harus menemukan semuanya.",
     "position": "Posisi level = nomor level di aplikasi (1, 2, 3, ...). "
     "Menyisipkan, menghapus atau mengurutkan ulang menggeser level lain.",
     "visibility": "Kursus tanpa level tidak tampil di aplikasi.",
@@ -167,10 +199,63 @@ def _check_quiz(c: dict[str, Any], f: str) -> dict[str, Any]:
     }
 
 
+def _check_spot(c: dict[str, Any], f: str) -> dict[str, Any]:
+    scene = c.get("scene")
+    if scene not in SCENES:
+        raise _bad("Adegan tidak dikenal", f"{f}.scene")
+    spots: dict[str, str] = SCENES[scene]["spots"]  # type: ignore[assignment]
+    items = _list(
+        c.get("differences"), f"{f}.differences", "Perbedaan", 1, MAX_DIFFERENCES
+    )
+    out, seen = [], set()
+    for i, raw in enumerate(items):
+        df = f"{f}.differences.{i}"
+        d = _dict(raw, df)
+        spot = d.get("spot")
+        if spot not in spots:
+            raise _bad("Titik perbedaan tidak ada di adegan ini", f"{df}.spot")
+        if spot in seen:
+            raise _bad("Titik perbedaan tidak boleh dobel", f"{df}.spot")
+        seen.add(spot)
+        out.append(
+            {
+                "spot": spot,
+                "label": _text(
+                    d.get("label"), f"{df}.label", max_len=120, label="Label"
+                ),
+                "explanation": _text(
+                    d.get("explanation"), f"{df}.explanation", label="Penjelasan"
+                ),
+            }
+        )
+    mistakes = c.get("maxMistakes", DEFAULT_MISTAKES)
+    if (
+        isinstance(mistakes, bool)
+        or not isinstance(mistakes, int)
+        or not 0 <= mistakes <= MAX_MISTAKES
+    ):
+        raise _bad(f"Batas salah tebak harus 0-{MAX_MISTAKES}", f"{f}.maxMistakes")
+    return {
+        "instruction": _text(
+            c.get("instruction"), f"{f}.instruction", max_len=200, label="Instruksi"
+        ),
+        "scene": scene,
+        "differences": out,
+        "maxMistakes": mistakes,
+        "feedbackCorrect": _text(
+            c.get("feedbackCorrect"), f"{f}.feedbackCorrect", label="Umpan balik benar"
+        ),
+        "feedbackWrong": _text(
+            c.get("feedbackWrong"), f"{f}.feedbackWrong", label="Umpan balik salah"
+        ),
+    }
+
+
 _CONTENT_CHECKS = {
     "READ": _check_read,
     "EXAMPLES": _check_examples,
     "QUIZ": _check_quiz,
+    "SPOT": _check_spot,
 }
 
 
@@ -193,13 +278,18 @@ def validate_step(step: StepIn, field: str) -> StepData:
 
 
 def check_structure(level_type: str, kinds: list[str], field: str = "steps") -> None:
+    graded = [k in GRADED_KINDS for k in kinds]
     if level_type == "PRACTICE":
-        if kinds != ["QUIZ"] * 3:
-            raise _bad("Level latihan harus berisi tepat 3 kuis", field)
+        if len(kinds) != 3 or not all(graded):
+            raise _bad(
+                "Level latihan harus berisi tepat 3 tantangan (kuis/game)", field
+            )
         return
-    if not 2 <= len(kinds) <= 3 or kinds[-1] != "QUIZ" or "QUIZ" in kinds[:-1]:
+    if not 2 <= len(kinds) <= 3 or not graded[-1] or any(graded[:-1]):
         raise _bad(
-            "Level pelajaran: 1-2 materi (READ/EXAMPLES), lalu 1 kuis di akhir", field
+            "Level pelajaran: 1-2 materi (READ/EXAMPLES), lalu 1 tantangan "
+            "(kuis/game) di akhir",
+            field,
         )
 
 
@@ -289,6 +379,17 @@ def meta() -> AdminMeta:
         example_tones=list(EXAMPLE_TONES),
         illustrations=[
             IllustrationOut(key=k, description=d) for k, d in ILLUSTRATIONS.items()
+        ],
+        scenes=[
+            SceneOut(
+                key=k,
+                description=str(v["description"]),
+                spots=[
+                    IllustrationOut(key=sk, description=sd)
+                    for sk, sd in v["spots"].items()  # type: ignore[attr-defined]
+                ],
+            )
+            for k, v in SCENES.items()
         ],
         rules=RULES,
     )

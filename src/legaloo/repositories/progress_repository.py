@@ -7,13 +7,19 @@ verbatim from db/queries.sql.
 
 import uuid
 from dataclasses import dataclass
+from datetime import datetime
 
-from sqlalchemy import Date, cast, func, text
+from sqlalchemy import Date, case, cast, func, literal, literal_column, text
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.types import TIMESTAMP
 
 from ..db import session as db
-from ..db.models import LevelCompletion, StudyLog
+from ..db.models import LevelCompletion, StudyLog, SyncEvent
+
+# Offline results older than this still complete the level, but their minutes
+# no longer count, so a streak can't be backfilled indefinitely.
+OFFLINE_MINUTES_WINDOW = "7 days"
 
 # Bind params use cast(...) because `:name::type` confuses text() parsing.
 _STREAK_SQL = text("""
@@ -45,10 +51,6 @@ order by w.day
 """)
 
 
-def _today_wib():  # type: ignore[no-untyped-def]
-    return cast(func.timezone("Asia/Jakarta", func.now()), Date)
-
-
 @dataclass(frozen=True)
 class DayRow:
     is_today: bool
@@ -78,6 +80,23 @@ async def get_stats(user_id: str) -> StudyStats:
     return StudyStats(streak=int(streak or 0), week=week)
 
 
+async def claim_client_id(
+    session: AsyncSession, user_id: str, client_id: uuid.UUID, kind: str
+) -> bool:
+    """Record a client-generated result id. False if it was already applied.
+
+    Call inside the same transaction as the result, so a failed apply also
+    releases the id and the app can retry.
+    """
+    stmt = (
+        insert(SyncEvent)
+        .values(user_id=uuid.UUID(user_id), client_id=client_id, kind=kind)
+        .on_conflict_do_nothing(index_elements=["user_id", "client_id"])
+        .returning(SyncEvent.client_id)
+    )
+    return (await session.execute(stmt)).first() is not None
+
+
 async def record_completion(
     session: AsyncSession,
     user_id: str,
@@ -85,31 +104,65 @@ async def record_completion(
     level_position: int,
     correct: bool,
     minutes: int,
-) -> None:
-    """Call inside a transaction: the completion and the minutes land together."""
+    stars: int = 3,
+    played_at: datetime | None = None,
+) -> int:
+    """Call inside a transaction: the completion and the minutes land together.
+
+    Keeps the best stars and returns them. `played_at` (offline sync) dates the
+    completion and the minutes to when the child played, never later than now;
+    minutes older than OFFLINE_MINUTES_WINDOW are dropped. The WIB day is
+    computed in SQL.
+    """
     uid = uuid.UUID(user_id)
+    when = (
+        func.now()
+        if played_at is None
+        else func.least(
+            cast(
+                literal(played_at, TIMESTAMP(timezone=True)), TIMESTAMP(timezone=True)
+            ),
+            func.now(),
+        )
+    )
 
     completion = insert(LevelCompletion).values(
         user_id=uid,
         course_id=course_id,
         level_position=level_position,
         correct=correct,
-        completed_at=func.now(),
+        completed_at=when,
+        stars=stars,
+        stars_updated_at=func.now(),
     )
-    await session.execute(
+    old = LevelCompletion.__table__.c
+    new = completion.excluded
+    best = await session.scalar(
         completion.on_conflict_do_update(
             index_elements=["user_id", "course_id", "level_position"],
             set_={
-                "correct": completion.excluded.correct,
-                "completed_at": completion.excluded.completed_at,
+                "correct": new.correct,
+                # An old offline result synced late must not look like the newest.
+                "completed_at": func.greatest(old.completed_at, new.completed_at),
+                "stars": func.greatest(old.stars, new.stars),
+                "stars_updated_at": case(
+                    (new.stars > old.stars, func.now()), else_=old.stars_updated_at
+                ),
             },
-        )
+        ).returning(LevelCompletion.stars)
     )
 
-    log = insert(StudyLog).values(user_id=uid, study_date=_today_wib(), minutes=minutes)
-    await session.execute(
-        log.on_conflict_do_update(
-            index_elements=["user_id", "study_date"],
-            set_={"minutes": StudyLog.minutes + log.excluded.minutes},
+    if minutes > 0:
+        window = func.now() - literal_column(f"interval '{OFFLINE_MINUTES_WINDOW}'")
+        log = insert(StudyLog).values(
+            user_id=uid,
+            study_date=cast(func.timezone("Asia/Jakarta", when), Date),
+            minutes=case((when >= window, minutes), else_=0),
         )
-    )
+        await session.execute(
+            log.on_conflict_do_update(
+                index_elements=["user_id", "study_date"],
+                set_={"minutes": StudyLog.minutes + log.excluded.minutes},
+            )
+        )
+    return int(best or stars)

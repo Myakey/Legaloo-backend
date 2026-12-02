@@ -21,6 +21,19 @@ MSG_INVALID_DATA = "Data yang dikirim tidak valid"
 MSG_ADMIN_ONLY = "Halaman ini khusus admin"
 MSG_NOT_FOUND = "Halaman tidak ditemukan"
 MSG_SERVER_ERROR = "Terjadi kesalahan pada server, coba lagi nanti"
+MSG_NO_TOKENS = (
+    "Token Hakim kamu habis untuk hari ini. Kamu masih bisa main tanpa penilaian "
+    "alasan, atau kembali besok!"
+)
+MSG_JUDGE_LOCKED = "Selesaikan semua level di kursus ini dulu untuk membuka Mode Hakim!"
+MSG_CASE_NOT_FOUND = "Kasus tidak ditemukan"
+MSG_PICK_VERDICT = "Pilih salah satu putusan dulu ya"
+MSG_REASONING_BLANK = "Tulis alasanmu dulu ya"
+MSG_REASONING_TOO_LONG = "Alasan maksimal 500 karakter"
+MSG_AI_UNAVAILABLE = (
+    "Penilaian alasan sedang tidak tersedia, jadi tokenmu tidak dipakai. "
+    "Coba lagi nanti untuk bintang lebih banyak."
+)
 
 # Used when Pydantic rejects an auth field outright (missing, null, wrong type):
 # treat it as blank so the app sees the same message AuthValidator would show.
