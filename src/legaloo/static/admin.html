@@ -23,6 +23,8 @@
   header.top { display: flex; align-items: center; gap: 1rem; padding: .75rem 1.5rem; background: var(--card); border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 5; }
   header.top .brand { font-weight: 800; color: var(--green-dark); font-size: 1.15rem; text-decoration: none; }
   header.top .spacer { flex: 1; }
+  header.top .topnav { display: flex; gap: 1rem; }
+  header.top .topnav a { text-decoration: none; font-weight: 600; }
   header.top .who { color: var(--muted); font-size: .95rem; }
   main { max-width: 1280px; margin: 0 auto; padding: 1.5rem; }
   .crumbs { color: var(--muted); font-size: .95rem; margin-bottom: 1rem; }
@@ -124,6 +126,7 @@
   .keybox ul, .casebox ol { margin: .25rem 0 0; padding-left: 1.2rem; }
   .casebox { border: 1px solid var(--line); border-radius: 12px; padding: .55rem .75rem; font-size: .9rem; margin-bottom: .6rem; }
   .casebox.solution { background: var(--green-soft); border-color: #bfe3cc; }
+  .scene.classroom { background: linear-gradient(#f3e9d8 0 60%, #c9a67a 60%); }
   .scene { position: relative; aspect-ratio: 16 / 10; background: linear-gradient(#dfeefa 0 38%, #8a96a3 38% 80%, #cfe8d4 80%); border-radius: 12px; margin: .5rem 0; overflow: hidden; }
   .zone { position: absolute; border: 2px dashed var(--red); background: rgba(214,69,69,.12); font-size: .7rem; font-weight: 700; color: #fff; display: grid; place-items: center; cursor: pointer; text-shadow: 0 1px 2px #0008; }
   .zone.ok { border-color: var(--green); background: rgba(46,158,91,.25); }
@@ -258,6 +261,8 @@ function route() {
   if ((m = path.match(/^\/courses\/(\d+)\/levels\/new$/))) return renderEditor(+m[1], null, +query.get("position") || null);
   if ((m = path.match(/^\/courses\/(\d+)\/levels\/(\d+)$/))) return renderEditor(+m[1], +m[2]);
   if ((m = path.match(/^\/courses\/(\d+)$/))) return renderCourse(+m[1]);
+  if (path === "/borders") return renderBorders();
+  if (path === "/coins") return renderCoins(query.get("email") || "");
   return renderCourses();
 }
 
@@ -265,6 +270,7 @@ function shell(crumbs, ...content) {
   app.replaceChildren(
     h("header", { class: "top" },
       h("a", { class: "brand", href: "#/" }, "⚖️ Legaloo Admin"),
+      h("nav", { class: "topnav" }, h("a", { href: "#/" }, "Kursus"), h("a", { href: "#/borders" }, "Bingkai"), h("a", { href: "#/coins" }, "Koin")),
       h("span", { class: "spacer" }),
       h("span", { class: "who" }, me.name),
       h("button", { class: "btn", onclick: () => { if (!dirty || confirm("Perubahan belum disimpan. Tetap keluar?")) logout(); } }, "Keluar")),
@@ -388,6 +394,73 @@ async function renderCourses() {
     h("details", { class: "card" }, h("summary", { style: "cursor:pointer;font-weight:700" }, "+ Bab baru"), h("div", { style: "margin-top:1rem" }, form)));
 }
 
+// ---------------------------------------------------------------- borders (shop)
+async function renderBorders() {
+  loading();
+  let borders;
+  try { borders = await api("GET", "/admin/borders"); } catch (e) { return showLoadError(e); }
+  const row = (b) => {
+    const name = h("input", { type: "text", value: b.name, maxlength: 40, "aria-label": "Nama " + b.id });
+    const price = h("input", { type: "number", min: 1, max: 100000, value: b.price, style: "width:7rem", "aria-label": "Harga " + b.id });
+    const active = h("input", { type: "checkbox", checked: b.active, "aria-label": "Aktif " + b.id });
+    const form = h("tr", { "data-form": "border-" + b.id },
+      h("td", {}, h("code", {}, b.id)),
+      h("td", { "data-field": "name" }, name),
+      h("td", { "data-field": "price" }, price),
+      h("td", {}, b.tier),
+      h("td", {}, h("label", { class: "row", style: "gap:.4rem" }, active, "Dijual")),
+      h("td", { style: "text-align:right" }, h("button", { class: "btn", onclick: async () => {
+        clearErrors(form);
+        try {
+          await api("PATCH", "/admin/borders/" + encodeURIComponent(b.id), { name: name.value, price: Number(price.value), active: active.checked });
+          toast("Bingkai " + b.id + " disimpan");
+        } catch (e) { showError(e, form); }
+      } }, "Simpan")));
+    return form;
+  };
+  shell([{ text: "Bingkai" }],
+    h("h1", {}, "Toko bingkai"),
+    h("p", { class: "muted small" }, "ID adalah kunci gambar di aplikasi dan tidak bisa diubah. Bingkai yang tidak dijual hilang dari toko, tetapi tetap dimiliki dan bisa dipakai oleh yang sudah membeli. Mengubah harga tidak mengembalikan koin pembeli lama."),
+    h("div", { class: "card" }, h("table", {},
+      h("thead", {}, h("tr", {}, h("th", {}, "ID"), h("th", {}, "Nama"), h("th", {}, "Harga (koin)"), h("th", {}, "Jenis"), h("th", {}, "Status"), h("th", {}))),
+      h("tbody", {}, borders.map(row)))));
+}
+
+// ---------------------------------------------------------------- coins per user
+async function renderCoins(email) {
+  const input = h("input", { type: "email", value: email, placeholder: "email pelajar", required: true });
+  const form = h("form", { class: "row", style: "align-items:flex-end", onsubmit: (e) => {
+    e.preventDefault(); go("#/coins?email=" + encodeURIComponent(input.value.trim()));
+  } }, h("label", { class: "f grow", "data-field": "email" }, "Email", input), h("button", { class: "btn primary", type: "submit" }, "Lihat"));
+  let result = null;
+  if (email) {
+    loading();
+    try {
+      const u = await api("GET", "/admin/coins?email=" + encodeURIComponent(email));
+      const when = (t) => new Date(t).toLocaleString("id-ID", { timeZone: "Asia/Jakarta" });
+      const reason = { STARS: "Bintang", BUY_BORDER: "Beli bingkai", MIGRATION: "Bintang lama (migrasi)" };
+      result = h("div", { class: "card" },
+        h("h2", {}, u.name + " · " + u.coins + " koin"),
+        h("p", { class: "muted small" }, "Bingkai: " + (u.ownedBorders.join(", ") || "belum ada") + " · dipakai: " + (u.equippedBorder || "tidak ada") + (u.bio ? " · bio: " + u.bio : "")),
+        u.ledger.length ? h("table", {},
+          h("thead", {}, h("tr", {}, h("th", {}, "Waktu (WIB)"), h("th", {}, "Koin"), h("th", {}, "Alasan"), h("th", {}, "Sumber"), h("th", {}, "Pengali"))),
+          h("tbody", {}, u.ledger.map((r) => h("tr", {},
+            h("td", { class: "muted" }, when(r.createdAt)),
+            h("td", { class: "num", style: "color:" + (r.delta < 0 ? "var(--red)" : "var(--green-dark)") }, (r.delta > 0 ? "+" : "") + r.delta),
+            h("td", {}, reason[r.reason] || r.reason),
+            h("td", {}, r.source ? h("code", {}, r.source) : "–"),
+            h("td", {}, r.multiplier ? "×" + r.multiplier : "–"))))) : h("p", { class: "muted" }, "Belum ada riwayat koin."));
+    } catch (e) {
+      if (e.status === 401 || e.status === 403) return;
+      result = h("div", { class: "banner warn" }, e.message);
+    }
+  }
+  shell([{ text: "Koin" }],
+    h("h1", {}, "Riwayat koin"),
+    h("p", { class: "muted small" }, "Semua perubahan koin satu akun (200 terakhir). Dompet dibuat saat pertama dibuka, dengan bintang lama dibayar 10 koin per bintang."),
+    h("div", { class: "card" }, form), result);
+}
+
 // ---------------------------------------------------------------- course page
 async function renderCourse(id) {
   loading();
@@ -497,11 +570,14 @@ const GRADED = ["QUIZ", "SPOT", "DRAG"]; // challenge steps (mirrors game_rules.
 const MATERIAL = ["READ", "EXAMPLES", "IMAGE", "CASE"]; // mirrors admin_service.CONTENT_KINDS
 const isGraded = (k) => GRADED.includes(k);
 const isMaterial = (k) => MATERIAL.includes(k);
+// Default unit of a new chapter's next level. PRACTICE (optional, before the exam) is
+// picked by hand from the unit dropdown.
 const UNIT_ORDER = ["INTRO", "ILLUSTRATED", "QUIZ", "ADVANCED", "EXAM"];
 function unitName(k) { const u = k && meta.unitKinds.find((x) => x.key === k); return u ? u.description : ""; }
 // Mirrors admin_service.mode_label: the header label the app shows above a step.
 function modeLabel(s, unitKind) {
   if (unitKind) {
+    if (s.kind === "READ" && unitKind === "PRACTICE") return "MODE PRAKTIK";
     if (s.kind === "READ") return unitKind === "ADVANCED" ? "MATERI LANJUTAN" : "MATERI";
     if (s.kind === "QUIZ") return s.content.category === "ANALYSIS" ? "ANALISIS" : "KUIS";
   }
@@ -513,9 +589,28 @@ function unitTemplate(uk) {
   if (uk === "ILLUSTRATED") return [template("READ"), template("IMAGE")];
   if (uk === "QUIZ") return [template("QUIZ"), template("QUIZ"), template("QUIZ")];
   if (uk === "ADVANCED") return [template("READ"), template("READ"), template("CASE")];
+  if (uk === "PRACTICE") return [template("READ"), template("DRAG"), template("DRAG"), template("DRAG")];
   if (uk === "EXAM") return Array.from({ length: meta.examQuestions }, () => template("QUIZ"));
   return [template("READ"), template("QUIZ")];
 }
+// Zones that match what the app draws in each DRAG scene (PROMPT-backend.md, part 5).
+const DRAG_PRESETS = {
+  CROSSING_STREET: {
+    item: { id: "rina", label: "Rina", startX: 0.2, startY: 0.36 },
+    zones: [
+      { id: "kiri", label: "Jalan sebelah kiri", x: 0, y: 0.38, w: 0.39, h: 0.42, correct: false, reaction: "CAR_HONK" },
+      { id: "zebra", label: "Zebra cross", x: 0.4, y: 0.38, w: 0.2, h: 0.42, correct: true, reaction: "SAFE_CROSS" },
+      { id: "kanan", label: "Jalan sebelah kanan", x: 0.61, y: 0.38, w: 0.39, h: 0.42, correct: false, reaction: "CAR_HONK" }],
+  },
+  CLASSROOM: {
+    item: { id: "trash", label: "bungkus jajan", startX: 0.5, startY: 0.97 },
+    zones: [
+      { id: "rak", label: "Rak buku", x: 0.02, y: 0.18, w: 0.25, h: 0.6, correct: false, reaction: "MESSY" },
+      { id: "jendela", label: "Jendela", x: 0.37, y: 0.06, w: 0.26, h: 0.34, correct: false, reaction: "MESSY" },
+      { id: "kolong", label: "Kolong meja", x: 0.35, y: 0.62, w: 0.3, h: 0.2, correct: false, reaction: "MESSY" },
+      { id: "sampah", label: "Tempat sampah", x: 0.74, y: 0.5, w: 0.24, h: 0.4, correct: true, reaction: "DROP_IN" }],
+  },
+};
 function spotDiff(scene) {
   const spots = (meta.scenes.find((x) => x.key === scene) || { spots: [] }).spots;
   return { spot: spots.length ? spots[0].key : "", label: "", explanation: "" };
@@ -720,7 +815,15 @@ function stepCard(s, i) {
       h("p", { class: "muted small" }, meta.rules.DRAG),
       h("label", { class: "f", "data-field": f + ".content.question" }, "Instruksi", txt(c, "question", { max: 300 })),
       h("label", { class: "f", "data-field": f + ".content.scene" }, "Adegan",
-        h("select", { value: c.scene, onchange: (e) => { c.scene = e.target.value; changed(); } },
+        h("select", { value: c.scene, onchange: (e) => {
+          c.scene = e.target.value;
+          if (DRAG_PRESETS[c.scene] && confirm("Pakai zona bawaan adegan " + c.scene + "? Zona yang ada sekarang diganti.")) {
+            const p = DRAG_PRESETS[c.scene];
+            c.zones = p.zones.map((z) => ({ ...z }));
+            c.item = { ...p.item, label: c.item.label || p.item.label };
+          }
+          drawEditor(); changed();
+        } },
           meta.dragScenes.map((sc) => h("option", { value: sc.key }, sc.key + " — " + sc.description)))),
       h("div", { class: "sub", "data-field": f + ".content.item" },
         h("div", { class: "f" }, "Tokoh yang ditarik ", h("span", { class: "hint muted" }, "(posisi awal; Y = posisi kaki)")),
@@ -863,6 +966,11 @@ function structureOk(d) {
   const kinds = d.steps.map((s) => s.kind);
   const uk = d.unitKind;
   if (uk === "QUIZ") return { ok: kinds.length === 3 && kinds.every(isGraded), text: "Tepat 3 tantangan kuis/game" };
+  if (uk === "PRACTICE") {
+    const n = kinds.length - 3;
+    return { ok: n >= 0 && n <= 2 && kinds.slice(0, n).every(isMaterial) && kinds.slice(n).every(isGraded),
+      text: "0–2 langkah materi, lalu tepat 3 tantangan kuis/game" };
+  }
   if (uk === "EXAM") return { ok: kinds.length === meta.examQuestions && kinds.every((k) => k === "QUIZ"), text: "Tepat " + meta.examQuestions + " soal QUIZ (sekarang " + kinds.length + " langkah)" };
   if (uk) {
     const hi = { INTRO: 3, ILLUSTRATED: 4, ADVANCED: 5 }[uk];
@@ -967,7 +1075,7 @@ function drawPreview() {
     const pct = (v) => (Number(v) * 100) + "%";
     const chosen = ed.answer != null && c.zones[ed.answer];
     body = [h("p", {}, h("strong", {}, ph(c.question, "(instruksi kosong)"))),
-      h("div", { class: "scene" },
+      h("div", { class: "scene" + (c.scene === "CLASSROOM" ? " classroom" : "") },
         c.zones.map((z, j) => h("div", { class: "zone" + (z.correct ? " ok" : ""), title: z.reaction,
           style: "left:" + pct(z.x) + ";top:" + pct(z.y) + ";width:" + pct(z.w) + ";height:" + pct(z.h),
           onclick: () => { ed.answer = j; drawPreview(); } }, z.label || z.id)),

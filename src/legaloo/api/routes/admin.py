@@ -15,7 +15,8 @@ from ...schemas.admin import (
     LevelUpdate,
     StepsReplace,
 )
-from ...services import admin_service
+from ...schemas.wallet import AdminBorder, AdminBorderUpdate, AdminUserCoins
+from ...services import admin_service, wallet_service
 from ..deps import get_admin_user
 
 router = APIRouter(
@@ -97,3 +98,25 @@ async def replace_steps(course_id: int, position: int, req: StepsReplace) -> Adm
 @router.delete("/courses/{course_id}/levels/{position}")
 async def delete_level(course_id: int, position: int) -> AdminCourse:
     return await admin_service.delete_level(course_id, position)
+
+
+# ------------------------------------------------------------- borders and coins
+
+
+@router.get("/borders")
+async def list_borders() -> list[AdminBorder]:
+    """Every border, inactive ones included."""
+    return await wallet_service.admin_list_borders()
+
+
+@router.patch("/borders/{border_id}")
+async def update_border(border_id: str, req: AdminBorderUpdate) -> AdminBorder:
+    """Name, price, active, sort. The id is the app's key and never changes.
+    A price change doesn't refund earlier buyers (user_borders keeps price_paid)."""
+    return await wallet_service.admin_update_border(border_id, req)
+
+
+@router.get("/coins")
+async def user_coins(email: str) -> AdminUserCoins:
+    """One account's wallet and its latest 200 coin_ledger rows."""
+    return await wallet_service.admin_user_coins(email)

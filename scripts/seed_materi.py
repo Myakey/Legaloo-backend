@@ -17,6 +17,11 @@ cases and demo accounts for these courses). Re-running is safe:
   seeded content is exactly what the admin website can edit and the app renders.
 - GAMES replaces one quiz question in two unit-3 levels with a game, as the
   planning allows (unit 3 stays 3 challenges): DRAG in SD bab 3, SPOT in SMP bab 6.
+- db/practice-levels/*.json (the app team's format, one level per file) adds a
+  PRACTICE level ("Praktik") to a chapter, just before its EXAM; the levels after
+  it move one position up. On an existing database the levels are matched by
+  unit kind and moved first (ON UPDATE CASCADE takes completions and exam
+  attempts along), so the exam keeps its learners' results at its new position.
 """
 
 import argparse
@@ -38,6 +43,7 @@ from legaloo.services import admin_service
 ROOT = Path(__file__).resolve().parent.parent
 SEED = ROOT / "db" / "materi-seed.json"
 IMAGES = ROOT / "db" / "illustrations.json"
+PRACTICE_DIR = ROOT / "db" / "practice-levels"
 ID_BASE = {"SD": 100, "SMP": 200, "SMA": 300}
 _OFFSET = 10_000
 
@@ -143,6 +149,32 @@ def _content(content: dict[str, Any], images: dict[str, Any], where: str) -> dic
     return out
 
 
+def add_practice_levels(seed: dict[str, Any], files: list[Path]) -> None:
+    """Insert each practice level before its chapter's EXAM and renumber.
+
+    GAMES keys use the final positions; they point at unit 3, which comes before
+    any practice level, so they don't move.
+    """
+    for path in files:
+        extra = json.loads(path.read_text(encoding="utf-8"))
+        code, number = extra["educationLevel"], extra["courseNumber"]
+        jenjang = next(j for j in seed["educationLevels"] if j["code"] == code)
+        course = next((c for c in jenjang["courses"] if c["number"] == number), None)
+        if course is None:
+            sys.exit(f"{path.name}: {code} bab {number} is not in the seed")
+        if course["title"] != extra.get("courseTitle", course["title"]):
+            sys.exit(f"{path.name}: {code} bab {number} is '{course['title']}'")
+        levels = course["levels"]
+        if any(lv["unitKind"] == extra["level"]["unitKind"] for lv in levels):
+            sys.exit(f"{path.name}: {code} bab {number} already has that unit")
+        at = next(
+            (i for i, lv in enumerate(levels) if lv["unitKind"] == "EXAM"), len(levels)
+        )
+        levels.insert(at, extra["level"])
+        for i, lv in enumerate(levels, start=1):
+            lv["position"] = i
+
+
 def build(seed: dict[str, Any], images: dict[str, Any]) -> list[dict[str, Any]]:
     """Validated courses, ready to write. Exits on the first invalid level."""
     courses = []
@@ -203,6 +235,45 @@ def build(seed: dict[str, Any], images: dict[str, Any]) -> list[dict[str, Any]]:
     return courses
 
 
+async def _move_by_unit(s: Any, c: dict[str, Any]) -> None:
+    """Move existing levels to the seed position of their unit kind (e.g. the
+    exam from 5 to 6 when a practice level is inserted before it), so learners'
+    completions and exam attempts follow the level (ON UPDATE CASCADE)."""
+    target = {lv["unit_kind"]: lv["position"] for lv in c["levels"] if lv["unit_kind"]}
+    existing = (
+        await s.execute(
+            select(Level.position, Level.unit_kind)
+            .where(Level.course_id == c["id"])
+            .order_by(Level.position)
+        )
+    ).all()
+    moves: dict[int, int] = {}
+    seen: set[str] = set()
+    for pos, kind in existing:
+        if kind in target and kind not in seen:
+            seen.add(kind)
+            if target[kind] != pos:
+                moves[pos] = target[kind]
+    if not moves:
+        return
+    in_the_way = {to for to in moves.values()} - set(moves)
+    await s.execute(
+        delete(Level).where(Level.course_id == c["id"], Level.position.in_(in_the_way))
+    )
+    await s.execute(
+        update(Level)
+        .where(Level.course_id == c["id"], Level.position.in_(list(moves)))
+        .values(position=Level.position + _OFFSET)
+    )
+    for old, new in moves.items():
+        await s.execute(
+            update(Level)
+            .where(Level.course_id == c["id"], Level.position == old + _OFFSET)
+            .values(position=new)
+        )
+    print(f"  moved {c['id']} levels {moves}")
+
+
 async def write(courses: list[dict[str, Any]]) -> None:
     ids = [c["id"] for c in courses]
     jenjang = sorted({c["education_level"] for c in courses})
@@ -220,6 +291,7 @@ async def write(courses: list[dict[str, Any]]) -> None:
             .values(number=Course.number + _OFFSET)
         )
         for c in courses:
+            await _move_by_unit(s, c)
             values = {
                 "number": c["number"],
                 "title": c["title"],
@@ -300,6 +372,7 @@ async def main() -> None:
     args = ap.parse_args()
     seed = json.loads(SEED.read_text(encoding="utf-8"))
     images = json.loads(IMAGES.read_text(encoding="utf-8"))
+    add_practice_levels(seed, sorted(PRACTICE_DIR.glob("*.json")))
     courses = build(seed, images)
     by_level = {
         code: sum(c["education_level"] == code for c in courses) for code in ID_BASE

@@ -188,8 +188,34 @@ def main() -> None:
             after,
         )
 
+    border_checks(c)
+
     print(f"\n{len(failures)} failed" if failures else "\nall passed")
     sys.exit(1 if failures else 0)
+
+
+def border_checks(c: httpx.Client) -> None:
+    """The shop admin: edit a border's price, then put it back."""
+    borders = c.get("/admin/borders").json()
+    check(
+        "borders listed",
+        [b["id"] for b in borders][:1] == ["solid_blue"] and len(borders) >= 6,
+        borders,
+    )
+    old = borders[0]["price"]
+    try:
+        r = c.patch("/admin/borders/solid_blue", json={"price": old + 1})
+        check("edit border price", r.json().get("price") == old + 1, r.text)
+        r = c.patch("/admin/borders/solid_blue", json={"price": 0})
+        check("price must be > 0", r.status_code == 422, r.text)
+    finally:
+        c.patch("/admin/borders/solid_blue", json={"price": old})
+    r = c.get("/admin/coins", params={"email": "budi@legaloo.id"})
+    check(
+        "coin ledger per user",
+        r.status_code == 200 and isinstance(r.json().get("ledger"), list),
+        r.text[:300],
+    )
 
 
 if __name__ == "__main__":

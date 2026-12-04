@@ -42,7 +42,8 @@ from ..schemas.course import (
     Lesson,
     LessonStep,
 )
-from . import course_service, game_rules
+from ..schemas.wallet import CoinReward
+from . import course_service, game_rules, wallet_service
 
 MAX_MINUTES_PER_COMPLETION = 60
 
@@ -142,11 +143,14 @@ async def apply_completion(
     play: PlayResult,
     played_at: datetime | None = None,
     exam_refusal: str = MSG_EXAM_USE_ENDPOINT,
-) -> tuple[int, int]:
-    """Check the lock, compute the stars, record the completion and minutes.
+) -> tuple[int, int, CoinReward]:
+    """Check the lock, compute the stars, record the completion and minutes, and
+    pay coins for stars above the best already paid.
 
-    Runs inside the caller's transaction. Returns (stars for this play, best stars).
+    Runs inside the caller's transaction. Returns (stars for this play, best
+    stars, coins).
     """
+    await wallet_service.lock_wallet(s, user)
     level = _playable_level(await _course(user, course_id, s), level_id)
     if is_exam(level):
         raise AppError(400, exam_refusal)
@@ -165,10 +169,14 @@ async def apply_completion(
     correct = (
         play.correct if play.correct is not None else stars == game_rules.MAX_STARS
     )
+    previous = await progress_repository.level_best(s, user.id, course_id, level_id)
     best = await progress_repository.record_completion(
         s, user.id, course_id, level_id, correct, minutes, stars, played_at
     )
-    return stars, best
+    reward = await wallet_service.pay_stars(
+        s, user, wallet_service.level_source(course_id, level_id), previous, best
+    )
+    return stars, best, reward
 
 
 async def complete_level(
@@ -183,16 +191,26 @@ async def complete_level(
     )
     stars: int | None = None
     best = 0
+    reward = CoinReward()
     async with session.transaction() as s:
         if await _first_time(s, user, req.client_id):
-            stars, best = await apply_completion(s, user, course_id, level_id, play)
+            stars, best, reward = await apply_completion(
+                s, user, course_id, level_id, play
+            )
     updated = await course_service.get_course(user, course_id)
     if stars is None:  # a retry of a request already applied: report what's stored
         best = next((lv.stars for lv in updated.levels if lv.id == level_id), 0)
         stars = best
+        reward = CoinReward(coins_balance=await wallet_service.balance(user))
     progress = await course_service.get_progress(user)
     return CompleteResponse(
-        course=updated, progress=progress, stars=stars, best_stars=best
+        course=updated,
+        progress=progress,
+        stars=stars,
+        best_stars=best,
+        coins_earned=reward.coins_earned,
+        coin_multiplier=reward.coin_multiplier,
+        coins_balance=reward.coins_balance,
     )
 
 
@@ -238,6 +256,7 @@ async def submit_exam(
     """
     minutes = max(0, min(MAX_MINUTES_PER_COMPLETION, req.minutes_spent))
     async with session.transaction() as s:
+        await wallet_service.lock_wallet(s, user)
         level = _playable_level(await _course(user, course_id, s), level_id)
         if not is_exam(level):
             raise AppError(400, MSG_NOT_AN_EXAM)
@@ -257,12 +276,17 @@ async def submit_exam(
             len(questions), list(req.answers), passed, minutes,
         )  # fmt: skip
         first_pass = passed and not before.passed
+        previous = await progress_repository.level_best(s, user.id, course_id, level_id)
+        best = previous
         if first_pass:
-            await progress_repository.record_completion(
+            best = await progress_repository.record_completion(
                 s, user.id, course_id, level_id, True, 0,
                 game_rules.exam_stars(score),
             )  # fmt: skip
         await progress_repository.add_minutes(s, user.id, minutes)
+        reward = await wallet_service.pay_stars(
+            s, user, wallet_service.level_source(course_id, level_id), previous, best
+        )
 
     courses = await course_repository.list_for_user(user.id, user.education_level)
     current = next(c for c in courses if c.id == course_id)
@@ -284,4 +308,7 @@ async def submit_exam(
         review=review,
         course=course_service.to_course(current),
         progress=await course_service.get_progress(user),
+        coins_earned=reward.coins_earned,
+        coin_multiplier=reward.coin_multiplier,
+        coins_balance=reward.coins_balance,
     )

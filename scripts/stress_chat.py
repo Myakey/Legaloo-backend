@@ -217,6 +217,21 @@ async def main(base: str, only: set[str]) -> int:
         return not only or name in only
 
     async with httpx.AsyncClient() as c:
+        # /chat needs a signed-in account (any jenjang): use the demo account.
+        r = await c.post(
+            f"{base}/auth/login",
+            json={"email": "budi@legaloo.id", "password": "legaloo123"},
+        )
+        r.raise_for_status()
+        c.headers["authorization"] = f"Bearer {r.json()['token']}"
+        r = await c.post(
+            f"{base}/chat",
+            json={"query": "Halo", "voice_mode": False},
+            headers={"authorization": ""},
+        )
+        results.append(("needs_login", r.status_code == 401))
+        report(r.status_code == 401, "needs_login", f"-> {r.status_code}")
+
         print("== Input validation (no model calls)")
         for name, body in INVALID:
             if not wanted(name):

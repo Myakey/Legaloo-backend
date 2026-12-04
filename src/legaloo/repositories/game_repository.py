@@ -263,3 +263,13 @@ async def content(education_level: str | None) -> ContentRows:
             )
         ).all()
     return ContentRows(list(courses), list(levels), list(steps), list(cases))
+
+
+async def judge_best(session: AsyncSession, user_id: str, case_id: int) -> int:
+    """Best stars stored for one Judge case (0 if never answered)."""
+    best = await session.scalar(
+        select(JudgeAttempt.best_stars).where(
+            JudgeAttempt.user_id == uuid.UUID(user_id), JudgeAttempt.case_id == case_id
+        )
+    )
+    return int(best or 0)

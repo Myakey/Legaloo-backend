@@ -9,7 +9,7 @@ import uuid
 from dataclasses import dataclass
 from datetime import datetime
 
-from sqlalchemy import Date, case, cast, func, literal, literal_column, text
+from sqlalchemy import Date, case, cast, func, literal, literal_column, select, text
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.types import TIMESTAMP
@@ -178,3 +178,30 @@ async def _log_minutes(
 async def add_minutes(session: AsyncSession, user_id: str, minutes: int) -> None:
     """Study minutes without a completion (an exam attempt), on today's WIB day."""
     await _log_minutes(session, uuid.UUID(user_id), minutes, func.now())
+
+
+_WEEKDAY_SQL = text(
+    "select extract(isodow from (now() at time zone 'Asia/Jakarta')::date)::int"
+)
+
+
+async def streak_and_weekday(session: AsyncSession, user_id: str) -> tuple[int, int]:
+    """(streak, today's WIB ISO weekday, Monday = 1) inside the caller's
+    transaction, so it includes minutes just logged by the current play."""
+    streak = await session.scalar(_STREAK_SQL, {"user_id": user_id})
+    weekday = await session.scalar(_WEEKDAY_SQL)
+    return int(streak or 0), int(weekday)
+
+
+async def level_best(
+    session: AsyncSession, user_id: str, course_id: int, level_position: int
+) -> int:
+    """Best stars stored for one level (0 if never completed)."""
+    best = await session.scalar(
+        select(LevelCompletion.stars).where(
+            LevelCompletion.user_id == uuid.UUID(user_id),
+            LevelCompletion.course_id == course_id,
+            LevelCompletion.level_position == level_position,
+        )
+    )
+    return int(best or 0)

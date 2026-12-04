@@ -58,6 +58,9 @@ class JudgeAnswerResponse(CamelModel):
     note: str | None = None  # e.g. AI grading unavailable, no token spent
     tokens_left: int
     tokens_max: int
+    coins_earned: int = 0
+    coin_multiplier: float = 1.0
+    coins_balance: int | None = None
 
 
 # ------------------------------------------------------------------ leaderboard
@@ -172,6 +175,8 @@ class SyncResult(CamelModel):
     client_id: UUID
     status: SyncStatus
     stars: int | None = None  # stars for this play, when applied
+    coins_earned: int = 0
+    coin_multiplier: float | None = None  # when coins were earned
     detail: str | None = None  # why it was rejected (Indonesian)
 
 
@@ -179,3 +184,4 @@ class SyncResponse(CamelModel):
     results: list[SyncResult]  # in the order the events were sent
     courses: list[Course]
     progress: UserProgress
+    coins_balance: int | None = None

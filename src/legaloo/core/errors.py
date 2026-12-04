@@ -42,6 +42,15 @@ MSG_AI_UNAVAILABLE = (
     "Penilaian alasan sedang tidak tersedia, jadi tokenmu tidak dipakai. "
     "Coba lagi nanti untuk bintang lebih banyak."
 )
+MSG_BORDER_NOT_FOUND = "Bingkai tidak ditemukan"
+MSG_BORDER_OWNED = "Kamu sudah punya bingkai ini."
+MSG_BORDER_NOT_OWNED = "Beli bingkai ini dulu sebelum dipakai."
+MSG_BIO_TOO_LONG = "Biodata maksimal 120 karakter"
+
+
+def msg_coins_short(missing: int) -> str:
+    return f"Koinmu kurang {missing}."
+
 
 # Used when Pydantic rejects an auth field outright (missing, null, wrong type):
 # treat it as blank so the app sees the same message AuthValidator would show.

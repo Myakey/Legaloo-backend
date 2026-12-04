@@ -63,20 +63,23 @@ insert into users (id, name, email, password_hash, daily_goal_minutes, education
   ('22222222-2222-4222-8222-222222222222', 'Siti Rahmawati', 'siti.rahma@gmail.com', '$2b$12$rgBXwNyhqY7FscsNe3v3Z.WbXwMPUrR9AlMoCqb9MqLfS7FIEaY36', 10, 'SMP', now());
 
 -- Budi (SD): bab 1 and bab 2 finished, bab 3 units 1-2 done, so bab 3 unit 3 (the quiz with
--- the DRAG game) is ACTIVE and bab 3 is his current course. Only units 3 and 5 give stars:
---   bab 1: quiz 3, exam 90 on the first attempt -> 3
+-- the DRAG game) is ACTIVE and bab 3 is his current course. Only the quiz unit, the
+-- practice level (SD bab 1 only, position 5, before the exam at 6) and the exam give stars:
+--   bab 1: quiz 2, practice 1, exam 90 on the first attempt -> 3
 --   bab 2: quiz 2, exam 60 (failed) then 80 (passed) -> recorded score 60, stars 2
--- = 10 stars. Rina A. has 12 (reached earlier), so Budi passes her on the leaderboard by
+-- = 10 stars. His wallet is created on first use and pays these out: 100 coins, exactly
+-- the cheapest border (solid_blue) in the demo. Rina A. has 12 (reached earlier), so Budi passes her on the leaderboard by
 -- playing bab 3 unit 3 with 3/3 in the demo. Judge Mode is open for bab 1 and bab 2.
 insert into level_completions (user_id, course_id, level_position, correct, completed_at, stars, stars_updated_at)
 select '11111111-1111-4111-8111-111111111111', c, p, true, now() - d * interval '1 day', s,
        now() - d * interval '1 day'
-from (values (101, 1, 0, 14), (101, 2, 0, 13), (101, 3, 3, 13), (101, 4, 0, 12), (101, 5, 3, 11),
+from (values (101, 1, 0, 14), (101, 2, 0, 13), (101, 3, 2, 13), (101, 4, 0, 12), (101, 5, 1, 12), (101, 6, 3, 11),
              (102, 1, 0, 9), (102, 2, 0, 8), (102, 3, 2, 7), (102, 4, 0, 6), (102, 5, 2, 4),
              (103, 1, 0, 2), (103, 2, 0, 1)) as v(c, p, s, d);
 
 insert into exam_attempts (user_id, course_id, level_position, attempt_number, score, correct_count, total, answers, passed, minutes_spent, created_at)
-select '11111111-1111-4111-8111-111111111111', c, 5, a, score, score / 10, 10,
+select '11111111-1111-4111-8111-111111111111', c,
+       (select position from levels where course_id = c and unit_kind = 'EXAM'), a, score, score / 10, 10,
        '[0, 0, 0, 0, 0, 0, 0, 0, 0, 0]'::jsonb, score >= 70, 6, now() - d * interval '1 day'
 from (values (101, 1, 90, 11), (102, 1, 60, 5), (102, 2, 80, 4)) as v(c, a, score, d);
 
@@ -91,7 +94,7 @@ from generate_series(0, 7) as d;
 
 -- Fictional SD learners for the leaderboard. They can't log in (the password hash is not
 -- bcrypt). Each completes SD units in order (bab, unit) until `total` stars are reached:
--- units 3 and 5 give 3 stars each (the last one the remainder), the others 0. Their newest
+-- the quiz, practice and exam units give 3 stars each (the last one the remainder), the others 0. Their newest
 -- star is `d` days ago (the leaderboard tie-break).
 insert into users (id, name, email, password_hash, daily_goal_minutes, education_level)
 select id, name, email, '!', 10, 'SD'
@@ -117,9 +120,9 @@ with learner(id, total, d) as (values
   ('33333333-0000-4000-8000-000000000008'::uuid,  3, 2)
 ),
 lv as (
-  select l.course_id, l.position, l.unit_kind in ('QUIZ', 'EXAM') as gives,
+  select l.course_id, l.position, l.unit_kind in ('QUIZ', 'PRACTICE', 'EXAM') as gives,
          row_number() over w as n,
-         count(*) filter (where l.unit_kind in ('QUIZ', 'EXAM')) over w as k
+         count(*) filter (where l.unit_kind in ('QUIZ', 'PRACTICE', 'EXAM')) over w as k
   from levels l join courses c on c.id = l.course_id
   where c.education_level = 'SD' and c.is_active
   window w as (order by c.number, l.position)

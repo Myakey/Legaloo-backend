@@ -38,7 +38,8 @@ from ..schemas.game import (
     JudgeOption,
     KeyPointResult,
 )
-from . import game_rules, llm_service, prompt_service, token_service
+from ..schemas.wallet import CoinReward
+from . import game_rules, llm_service, prompt_service, token_service, wallet_service
 
 log = logging.getLogger(__name__)
 
@@ -202,8 +203,13 @@ async def answer(
         stars = game_rules.judge_verdict_only_stars(verdict_correct)
 
     async with session.transaction() as s:
+        await wallet_service.lock_wallet(s, user)
+        previous = await game_repository.judge_best(s, user.id, case.id)
         best = await game_repository.record_attempt(
             s, user.id, case.id, stars, verdict_correct, len(covered)
+        )
+        reward = await wallet_service.pay_stars(
+            s, user, wallet_service.judge_source(case.id), previous, best
         )
     tokens = await token_service.status(user)
     return JudgeAnswerResponse(
@@ -224,18 +230,29 @@ async def answer(
         note=note,
         tokens_left=tokens.left,
         tokens_max=tokens.max,
+        coins_earned=reward.coins_earned,
+        coin_multiplier=reward.coin_multiplier,
+        coins_balance=reward.coins_balance,
     )
 
 
 async def apply_verdict_only(
     s: AsyncSession, user: UserRow, case_id: int, verdict: int
-) -> int:
-    """An offline verdict synced later (no AI, no token). Returns the stars earned."""
+) -> tuple[int, CoinReward]:
+    """An offline verdict synced later (no AI, no token). Returns the stars and
+    coins earned."""
     case = await game_repository.get_case(case_id, s)
     if case is None:
         raise AppError(404, MSG_CASE_NOT_FOUND)
     verdict_correct = _check_verdict(case, verdict)
     await _require_unlocked(user, case.course_id, s)
     stars = game_rules.judge_verdict_only_stars(verdict_correct)
-    await game_repository.record_attempt(s, user.id, case.id, stars, verdict_correct, 0)
-    return stars
+    await wallet_service.lock_wallet(s, user)
+    previous = await game_repository.judge_best(s, user.id, case.id)
+    best = await game_repository.record_attempt(
+        s, user.id, case.id, stars, verdict_correct, 0
+    )
+    reward = await wallet_service.pay_stars(
+        s, user, wallet_service.judge_source(case.id), previous, best
+    )
+    return stars, reward

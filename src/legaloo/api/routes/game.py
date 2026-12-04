@@ -2,6 +2,7 @@ from fastapi import APIRouter, Request, Response
 from fastapi.responses import JSONResponse
 
 from ...schemas.game import (
+    ContentBundle,
     JudgeAnswerRequest,
     JudgeAnswerResponse,
     JudgeCourse,
@@ -43,7 +44,15 @@ async def judge_answer(
     return await judge_service.answer(user, case_id, req)
 
 
-@router.get("/content", responses={304: {"description": "Not modified"}})
+# The route returns a raw Response (for ETag/304), so the 200 schema is declared
+# here for the OpenAPI docs.
+@router.get(
+    "/content",
+    responses={
+        200: {"model": ContentBundle, "description": "The offline content bundle"},
+        304: {"description": "Not modified"},
+    },
+)
 async def content(request: Request, user: Learner) -> Response:
     """Everything of the user's jenjang needed to play offline. Send If-None-Match
     with the last ETag. Exam questions come without answers (exams need a

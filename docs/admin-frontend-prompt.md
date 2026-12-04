@@ -1,6 +1,8 @@
 # Prompt: build the Legaloo admin website (Next.js)
 
 > **Note (2026-12-02):** the admin website was built as the static page `/admin-ui` instead, and the API has since gained jenjang (`educationLevel` on courses, ordering per jenjang, archive via `isActive`), `objectives`/`legalBasis`, `unitKind` on levels, and the step kinds IMAGE, CASE and DRAG. This prompt predates those; the current admin contract is in `CLAUDE.md` ("Admin contract") and `GET /admin/meta`.
+>
+> **Note (2026-12-04):** unit kind `PRACTICE` (0–2 material steps, then exactly 3 challenges; picked by hand, placed before the exam), DRAG scene `CLASSROOM` with reactions `DROP_IN` and `MESSY`, and the shop admin: `GET /admin/borders`, `PATCH /admin/borders/{id}` `{name?, price?, active?, sort?}`, `GET /admin/coins?email=` (wallet + latest 200 `coin_ledger` rows). `/admin-ui` has the Bingkai and Koin pages.
 
 > **Status:** the admin website now ships with the backend as a static page at `/admin-ui`
 > (`src/legaloo/static/admin.html`). This brief is kept as the API reference and for a future

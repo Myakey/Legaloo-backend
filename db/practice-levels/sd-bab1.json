@@ -1,0 +1,185 @@
+{
+  "educationLevel": "SD",
+  "courseNumber": 1,
+  "courseTitle": "Mengenal Aturan dan Hukum",
+  "note": "Sisipkan tepat sebelum unit EXAM (geser position ujian +1). unitKind PRACTICE baru: bintang dengan aturan PRACTICE.",
+  "level": {
+    "position": 5,
+    "unitKind": "PRACTICE",
+    "type": "PRACTICE",
+    "title": "Ayo Praktik Aturan!",
+    "steps": [
+      {
+        "position": 1,
+        "kind": "READ",
+        "modeLabel": "MODE PRAKTIK",
+        "title": "Aturan ada di mana-mana",
+        "mascotMessage": "Ayo praktikkan aturan yang sudah kamu pelajari!",
+        "content": {
+          "paragraphs": [
+            "Di rumah, di sekolah, dan di jalan selalu ada aturan. Aturan membuat semua orang aman, nyaman, dan tertib.",
+            "Sekarang giliranmu! Tarik benda atau tokoh ke tempat yang sesuai dengan aturan."
+          ],
+          "keyPoints": [
+            "Buang sampah pada tempatnya",
+            "Kembalikan barang ke tempat semula",
+            "Menyeberang di zebra cross"
+          ]
+        }
+      },
+      {
+        "position": 2,
+        "kind": "DRAG",
+        "modeLabel": "MODE MAIN",
+        "title": null,
+        "mascotMessage": "Kelas yang bersih membuat belajar jadi nyaman.",
+        "content": {
+          "question": "Habis jajan, bungkusnya dibuang ke mana?",
+          "scene": "CLASSROOM",
+          "item": {
+            "id": "trash",
+            "label": "bungkus jajan",
+            "startX": 0.5,
+            "startY": 0.97
+          },
+          "zones": [
+            {
+              "id": "jendela",
+              "label": "Lempar ke luar jendela",
+              "x": 0.37,
+              "y": 0.06,
+              "w": 0.26,
+              "h": 0.34,
+              "correct": false,
+              "reaction": "MESSY"
+            },
+            {
+              "id": "kolong",
+              "label": "Selipkan di kolong meja",
+              "x": 0.35,
+              "y": 0.62,
+              "w": 0.3,
+              "h": 0.2,
+              "correct": false,
+              "reaction": "MESSY"
+            },
+            {
+              "id": "sampah",
+              "label": "Tempat sampah",
+              "x": 0.74,
+              "y": 0.5,
+              "w": 0.24,
+              "h": 0.4,
+              "correct": true,
+              "reaction": "DROP_IN"
+            }
+          ],
+          "feedbackCorrect": "Tepat! Membuang sampah pada tempatnya adalah aturan di sekolah.",
+          "feedbackWrong": "Wah, kelas jadi kotor! Sampah harus dibuang ke tempat sampah."
+        }
+      },
+      {
+        "position": 3,
+        "kind": "DRAG",
+        "modeLabel": "MODE MAIN",
+        "title": null,
+        "mascotMessage": "Barang milik bersama harus dijaga.",
+        "content": {
+          "question": "Sudah selesai membaca buku perpustakaan kelas. Kembalikan ke mana?",
+          "scene": "CLASSROOM",
+          "item": {
+            "id": "book",
+            "label": "buku",
+            "startX": 0.5,
+            "startY": 0.97
+          },
+          "zones": [
+            {
+              "id": "rak",
+              "label": "Rak buku",
+              "x": 0.02,
+              "y": 0.18,
+              "w": 0.25,
+              "h": 0.6,
+              "correct": true,
+              "reaction": "DROP_IN"
+            },
+            {
+              "id": "kolong",
+              "label": "Simpan di kolong meja",
+              "x": 0.35,
+              "y": 0.62,
+              "w": 0.3,
+              "h": 0.2,
+              "correct": false,
+              "reaction": "MESSY"
+            },
+            {
+              "id": "sampah",
+              "label": "Tempat sampah",
+              "x": 0.74,
+              "y": 0.5,
+              "w": 0.24,
+              "h": 0.4,
+              "correct": false,
+              "reaction": "MESSY"
+            }
+          ],
+          "feedbackCorrect": "Bagus! Mengembalikan buku ke rak membuat teman lain bisa membacanya juga.",
+          "feedbackWrong": "Bukunya jadi hilang atau rusak. Kembalikan buku ke rak, ya!"
+        }
+      },
+      {
+        "position": 4,
+        "kind": "DRAG",
+        "modeLabel": "MODE MAIN",
+        "title": null,
+        "mascotMessage": "Di jalan juga ada aturan, lho!",
+        "content": {
+          "question": "Pulang sekolah, bantu Rina menyeberang dengan aman!",
+          "scene": "CROSSING_STREET",
+          "item": {
+            "id": "rina",
+            "label": "Rina",
+            "startX": 0.2,
+            "startY": 0.36
+          },
+          "zones": [
+            {
+              "id": "kiri",
+              "label": "Jalan sebelah kiri",
+              "x": 0,
+              "y": 0.38,
+              "w": 0.39,
+              "h": 0.42,
+              "correct": false,
+              "reaction": "CAR_HONK"
+            },
+            {
+              "id": "zebra",
+              "label": "Zebra cross",
+              "x": 0.4,
+              "y": 0.38,
+              "w": 0.2,
+              "h": 0.42,
+              "correct": true,
+              "reaction": "SAFE_CROSS"
+            },
+            {
+              "id": "kanan",
+              "label": "Jalan sebelah kanan",
+              "x": 0.61,
+              "y": 0.38,
+              "w": 0.39,
+              "h": 0.42,
+              "correct": false,
+              "reaction": "CAR_HONK"
+            }
+          ],
+          "feedbackCorrect": "Benar! Aturan di jalan: menyeberang di zebra cross.",
+          "feedbackWrong": "Hampir tertabrak! Menyeberang harus di zebra cross."
+        }
+      }
+    ]
+  }
+}

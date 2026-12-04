@@ -363,6 +363,7 @@ def test_sync_judge_verdict_when_unlocked(
     r = client.post("/sync", headers=auth, json={"events": [judge]})
     assert r.json()["results"][0] == {
         "clientId": judge["clientId"], "status": "APPLIED", "stars": 1, "detail": None,
+        "coinsEarned": 15, "coinMultiplier": 1.5,  # weekly streak 3 (Wednesday)
     }  # fmt: skip
     assert course2_done.judge_best[(BUDI_ID, JUDGE_CASE.id)] == 1
 

@@ -6,6 +6,8 @@ Status 2026-12-01: auth, courses, progress, lessons, level completion **and the 
 
 **Update 2026-12-02, part 2: jenjang and the new curriculum (BREAKING).** Accounts now belong to one education level (jenjang: `SD`, `SMP` or `SMA`), and the content is the 5-unit curriculum from the module (SD 5 chapters, SMP 6, SMA 8). Read "Jenjang and the 5-unit curriculum" right below first. The old courses 1–4 are archived: the API no longer returns them.
 
+**Update 2026-12-04: coins, border shop, bio, the SD bab 1 practice level, and `/chat` now needs a login.** Everything the app must change for it is in one file: **`docs/android-update-2026-12-04.md`**. This file is updated to match, but read that one first.
+
 ## Jenjang and the 5-unit curriculum (2026-12-02)
 
 ### Accounts: picking the jenjang
@@ -13,15 +15,15 @@ Status 2026-12-01: auth, courses, progress, lessons, level completion **and the 
 - `POST /auth/register` **requires** `educationLevel`: `"SD" | "SMP" | "SMA"`. Missing or anything else → **422** `Pilih jenjang pendidikan`, `field: "educationLevel"`. Show it as a 3-option picker on the register screen (e.g. "SD (kelas 1–6)", "SMP (kelas 7–9)", "SMA/SMK (kelas 10–12)"), and say it can't be changed later.
 - `user` in the register/login response and `GET /me` gain `educationLevel` (`null` only for accounts made before this change).
 - **The jenjang can't be changed** (the database enforces it too).
-- `PUT /me/education-level` `{ "educationLevel": "SMP" }` → 200 with the `/me` body. This is only for old accounts whose jenjang is still `null`. If it's already set → **409** `Jenjang pendidikan sudah dipilih dan tidak dapat diubah`.
-- Any content endpoint (`/courses*`, lessons, `/complete`, the exam, Judge, `/content`, `/sync`) called by an account without a jenjang → **409** `Pilih jenjang pendidikanmu dulu ya`, `field: "educationLevel"`. On that error (or when `/me` returns `educationLevel: null` after login), show the jenjang picker, call `PUT /me/education-level`, then retry. `/me`, `/me/progress`, `/leaderboard` and `/chat` work without a jenjang.
+- `PUT /me/education-level` `{ "educationLevel": "SMP" }` → 200 with `{id, name, email, educationLevel}` (not the full `/me` body). This is only for old accounts whose jenjang is still `null`. If it's already set → **409** `Jenjang pendidikan sudah dipilih dan tidak dapat diubah`.
+- Any content endpoint (`/courses*`, lessons, `/complete`, the exam, Judge, `/content`, `/sync`) called by an account without a jenjang → **409** `Pilih jenjang pendidikanmu dulu ya`, `field: "educationLevel"`. On that error (or when `/me` returns `educationLevel: null` after login), show the jenjang picker, call `PUT /me/education-level`, then retry. `/me`, `/me/progress`, `/leaderboard`, `/chat` and the wallet/shop/profile endpoints work without a jenjang.
 - Learners only see their own jenjang's chapters. A course id of another jenjang → **404** `Kursus tidak ditemukan`.
 
 ### Chapters (courses) and units (levels)
 
 A course is now a chapter (bab). Ids are stable: SD `101`–`105`, SMP `201`–`206`, SMA `301`–`308` (100 × jenjang + chapter number). `number` is the chapter number within the jenjang (1..n). New course fields: `educationLevel`, `objectives` (string list, the learning goals for the chapter intro screen) and `legalBasis` (string list, e.g. `"UU No. 22 Tahun 2009 tentang Lalu Lintas…"`). `unitLabel` is now `"BAB 1"` etc.
 
-Every chapter has exactly 5 levels. Each `LevelNode` gains `unitKind` and `examScore`:
+Every chapter has 5 levels, except SD bab 1, which has 6 since 2026-12-04 (a PRACTICE level at id 5, exam at id 6; see `docs/android-update-2026-12-04.md`). Find the exam by `unitKind`, not by id. Each `LevelNode` gains `unitKind` and `examScore`:
 
 | `id` | `unitKind` | `type` | Steps | Stars |
 |---|---|---|---|---|
@@ -122,7 +124,7 @@ App setup needed:
 ## Conventions
 
 - JSON field names are **camelCase**, matching `data/Models.kt`. Enums are uppercase strings matching the Kotlin enum names.
-- Every endpoint except `/auth/*`, `/health` and `/chat` needs the header `Authorization: Bearer <token>`.
+- Every endpoint except `/auth/*` and `/health` needs the header `Authorization: Bearer <token>` (`/chat` too, since 2026-12-04).
 - Tokens last 30 days. There is no refresh endpoint. On any **401**, clear the stored token and go to the login screen.
 - **Every error** has the same body:
 
@@ -151,7 +153,12 @@ App setup needed:
 | GET | `/leaderboard` | Bearer | the star leaderboard |
 | GET | `/courses/{courseId}/judge` | Bearer | Judge Mode cases for a finished course |
 | POST | `/judge/{caseId}/answer` | Bearer | a Judge verdict (+ reasoning) |
-| POST | `/chat` | – | "Tanya Legaloo" |
+| GET | `/me/wallet` | Bearer | `CoinWallet` (coins, borders, bio) |
+| PATCH | `/me/profile` | Bearer | bio and equipped border |
+| POST | `/me/wallet/import` | Bearer | one-time move of the bio kept on the phone |
+| GET | `/store/borders` | Bearer | `BorderCatalog` |
+| POST | `/store/borders/{id}/buy` | Bearer | buying a border |
+| POST | `/chat` | Bearer | "Tanya Legaloo" (login required since 2026-12-04) |
 | GET | `/health` | – | server check |
 
 `levelId` is the level's position within its course (1..n), the same as `LevelNode.id`.
@@ -429,7 +436,7 @@ Flow: show the scenario, the child picks one of the 4 verdicts, grade it in the 
 { "query": "Apakah penumpang motor wajib pakai helm?", "voice_mode": false }
 ```
 
-Note: this body is **snake_case** (`voice_mode`), unlike the rest of the API.
+Note: this body is **snake_case** (`voice_mode`), unlike the rest of the API. It needs `Authorization: Bearer <token>` (since 2026-12-04); without it → 401 JSON, so check the status before reading the stream.
 
 The response is a **streamed `text/plain`** body (not JSON). Read it incrementally with OkHttp `response.body!!.source()` and append text as it arrives. Don't use `.string()`. `voice_mode: true` returns short plain-text answers suited to on-device TTS.
 

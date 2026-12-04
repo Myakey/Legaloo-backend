@@ -23,6 +23,17 @@ The design and its reasons are in `docs/gamification.md` (decided 2026-12-02). T
 - [ ] Judge cases for the other chapters (SD bab 5, SMP, SMA have none or one).
 - [ ] The chat is not jenjang-aware yet (one corpus for all levels).
 
+## 0c. Coins, border shop, bio, practice level (backend built 2026-12-04, local only)
+
+- [x] Migration `0005`, coin rules, `pay_stars` in complete/exam/judge/sync, wallet/shop/profile endpoints, admin Bingkai + Koin pages, PRACTICE unit + CLASSROOM DRAG, SD bab 1 practice level, tests, smoke checks.
+- [ ] Agree the data migration (part 6) with the app team: first wallet access pays 10 coins per existing star, phone coins/borders are not imported, the bio can be imported once. Write it in the changelog.
+- [x] Production DB: backed up, migrated to `0005`, `seed_materi.py`, `db/seed.sql`, `ingest_lessons.py` (2026-12-04).
+- [ ] `vercel --prod` right away, then `smoke_test.py` + `smoke_admin.py` against Vercel, then re-seed (`db/seed.sql`).
+- [ ] Smoke check "leaderboard before" expects Budi at rank 6; a real account (11 stars) now sits above him on production.
+- [ ] Send the app team `docs/android-update-2026-12-04.md` (flag on, `CoinWallet`, delete `LocalLevels.kt`, exam by unitKind, Bearer token on `/chat`).
+- [ ] A profanity filter for the bio (the prompt asks for one "if it exists"; none does yet).
+- [ ] Legal/content check of the practice level text.
+
 ## 1. Gamification MVP (backend done 2026-12-02)
 
 - [x] Migration `0003`: `level_completions.stars` / `stars_updated_at`, `judge_cases`, `judge_attempts`, `ai_token_usage`, `sync_events`, RLS on every new table.
@@ -40,7 +51,8 @@ The design and its reasons are in `docs/gamification.md` (decided 2026-12-02). T
 - [ ] Hints: the tutor `HINT` mode (see "Next" in `CLAUDE.md`) costs 1 token and caps the level at 2 stars (`hintsUsed` is already accepted).
 - [ ] Admin UI for Judge cases (today they are seed-only), plus Gemini-drafted cases that need admin approval.
 - [ ] More SPOT scenes (e.g. `CLASSROOM` for course 2) and more game kinds: sort into Boleh / Tidak boleh, match pairs, put steps in order.
-- [ ] Rate-limit Tanya Legaloo chat per user or IP (it stays free).
+- [x] Tanya Legaloo chat needs a login (2026-12-04).
+- [ ] Rate-limit Tanya Legaloo chat per user (it stays free); a login alone still lets one account send many requests.
 - [ ] Kasus Hari Ini (daily case from finished courses).
 - [ ] More Judge formats: who broke the rule, which rule, fair consequence, find the evidence.
 - [ ] `quiz_attempts` table, mistakes coming back, Latihan Harian, streak repair.

@@ -33,6 +33,7 @@ from legaloo.repositories import (
     lesson_repository,
     progress_repository,
     user_repository,
+    wallet_repository,
 )
 from legaloo.repositories.course_repository import CourseState, LevelState
 from legaloo.repositories.exam_repository import ExamSummary
@@ -40,6 +41,7 @@ from legaloo.repositories.game_repository import JudgeCaseRow, RankRow
 from legaloo.repositories.lesson_repository import StepRow
 from legaloo.repositories.progress_repository import DayRow, StudyStats
 from legaloo.repositories.user_repository import EmailTakenError, UserRow
+from legaloo.repositories.wallet_repository import BorderRow, LedgerRow, WalletRow
 
 BUDI_ID = "11111111-1111-4111-8111-111111111111"
 # Precomputed bcrypt (cost 4) of "legaloo123" so tests stay fast.
@@ -70,7 +72,7 @@ def client() -> Iterator[TestClient]:
 
 # A 5-unit chapter: unit kind per level (the level type follows from it).
 CHAPTER = ["INTRO", "ILLUSTRATED", "QUIZ", "ADVANCED", "EXAM"]
-UNIT_TYPE = {"QUIZ": "PRACTICE", "EXAM": "PRACTICE"}
+UNIT_TYPE = {"QUIZ": "PRACTICE", "PRACTICE": "PRACTICE", "EXAM": "PRACTICE"}
 
 # id -> (title, unit_number, unit_label, level types, jenjang, unit kinds | None).
 # Courses 1 and 2 are old-style (no unit kinds); 10, 11 and 20 are 5-unit chapters.
@@ -117,6 +119,29 @@ class FakeDB:
     exams: dict[tuple[str, int, int], list[tuple[int, bool]]] = field(
         default_factory=dict
     )
+    # wallets: uid -> {"coins", "equipped", "bio", "owned": [...]}
+    wallets: dict[str, dict[str, Any]] = field(default_factory=dict)
+    payouts: dict[tuple[str, str], int] = field(default_factory=dict)
+    ledger_rows: list[tuple[str, int, str, str | None, float | None]] = field(
+        default_factory=list
+    )
+    borders: list[BorderRow] = field(
+        default_factory=lambda: [
+            BorderRow(i, n, p, t, {"type": "solid"}, True, k)
+            for k, (i, n, p, t) in enumerate(
+                [
+                    ("solid_blue", "Biru Legaloo", 100, "SIMPLE"),
+                    ("solid_red", "Merah Semangat", 150, "SIMPLE"),
+                    ("solid_green", "Hijau Daun", 200, "SIMPLE"),
+                    ("gradient_sunset", "Senja", 350, "GRADIENT"),
+                    ("gradient_rainbow", "Pelangi", 450, "GRADIENT"),
+                    ("pattern_stars", "Malam Berbintang", 500, "PATTERN"),
+                ],
+                start=1,
+            )
+        ]
+    )
+    weekday: int = 3  # get_stats pretends today is Wednesday
     _clock: int = 0
 
     def complete(self, uid: str, course_id: int, pos: int, stars: int = 3) -> None:
@@ -200,7 +225,9 @@ class FakeDB:
                 chapters_done = chapters_done and n_done == len(levels)
             n_cases = int(JUDGE_CASE.course_id == cid)
             star_levels = (
-                sum(k in ("QUIZ", "EXAM") for k in kinds) if kinds else len(types)
+                sum(k in ("QUIZ", "PRACTICE", "EXAM") for k in kinds)
+                if kinds
+                else len(types)
             )
             out.append(
                 CourseState(
@@ -260,6 +287,10 @@ class FakeDB:
             return [read, StepRow(2, "IMAGE", "ILUSTRASI", None, None, image)]
         if kind == "ADVANCED":
             return [read, StepRow(2, "CASE", "CONTOH KASUS", None, None, case)]
+        if kind == "PRACTICE":
+            return [read] + [
+                StepRow(i, "DRAG", "MODE MAIN", None, None, drag) for i in (2, 3, 4)
+            ]
         if kind == "QUIZ":
             return [
                 StepRow(1, "QUIZ", "KUIS", None, None, quiz),
@@ -386,6 +417,96 @@ class FakeDB:
         self.judge_best[key] = max(self.judge_best.get(key, 0), stars)
         return self.judge_best[key]
 
+    # --- progress_repository (coins)
+    async def streak_and_weekday(self, s: Any, uid: str) -> tuple[int, int]:
+        return (await self.get_stats(uid)).streak, self.weekday
+
+    async def level_best(self, s: Any, uid: str, course_id: int, pos: int) -> int:
+        return self.stars.get((uid, course_id, pos), 0)
+
+    async def judge_best_stars(self, s: Any, uid: str, case_id: int) -> int:
+        return self.judge_best.get((uid, case_id), 0)
+
+    # --- wallet_repository
+    async def wallet_ensure(self, s: Any, uid: str) -> None:
+        if uid in self.wallets:
+            return
+        self.wallets[uid] = {"coins": 0, "equipped": None, "bio": "", "owned": []}
+        stars = 0
+        for (u, c, p), v in self.stars.items():
+            if u == uid and v > 0:
+                self.payouts[(uid, f"level:{c}:{p}")] = v
+                stars += v
+        for (u, case_id), v in self.judge_best.items():
+            if u == uid and v > 0:
+                self.payouts[(uid, f"judge:{case_id}")] = v
+                stars += v
+        if stars:
+            self.wallets[uid]["coins"] = 10 * stars
+            self.ledger_rows.append((uid, 10 * stars, "MIGRATION", None, None))
+
+    async def wallet_lock(self, s: Any, uid: str) -> WalletRow:
+        await self.wallet_ensure(s, uid)
+        return await self.wallet_get(uid)
+
+    async def wallet_get(self, uid: str, session: Any = None) -> WalletRow:
+        w = self.wallets[uid]
+        return WalletRow(w["coins"], w["equipped"], w["bio"], list(w["owned"]))
+
+    async def paid_stars(self, s: Any, uid: str, source: str) -> int:
+        return self.payouts.get((uid, source), 0)
+
+    async def record_payout(
+        self, s: Any, uid: str, source: str, best: int, coins: int, mult: float
+    ) -> int:
+        key = (uid, source)
+        self.payouts[key] = max(self.payouts.get(key, 0), best)
+        self.wallets[uid]["coins"] += coins
+        if coins:
+            self.ledger_rows.append((uid, coins, "STARS", source, mult))
+        return self.wallets[uid]["coins"]
+
+    async def list_borders(
+        self, active_only: bool = True, session: Any = None
+    ) -> list[BorderRow]:
+        return [b for b in self.borders if b.active or not active_only]
+
+    async def get_border(self, s: Any, border_id: str) -> BorderRow | None:
+        return next((b for b in self.borders if b.id == border_id), None)
+
+    async def owns(self, s: Any, uid: str, border_id: str) -> bool:
+        return border_id in self.wallets[uid]["owned"]
+
+    async def buy(self, s: Any, uid: str, border: BorderRow) -> None:
+        w = self.wallets[uid]
+        assert w["coins"] >= border.price  # the DB check constraint
+        w["coins"] -= border.price
+        w["owned"].append(border.id)
+        self.ledger_rows.append((uid, -border.price, "BUY_BORDER", border.id, None))
+
+    async def update_profile(self, s: Any, uid: str, values: dict[str, Any]) -> None:
+        w = self.wallets[uid]
+        if "bio" in values:
+            w["bio"] = values["bio"]
+        if "equipped_border" in values:
+            w["equipped"] = values["equipped_border"]
+
+    async def update_border(self, border_id: str, values: dict[str, Any]) -> Any:
+        for i, b in enumerate(self.borders):
+            if b.id == border_id:
+                self.borders[i] = BorderRow(**{**b.__dict__, **values})
+                return self.borders[i]
+        return None
+
+    async def ledger(self, uid: str, limit: int = 200) -> list[LedgerRow]:
+        from datetime import UTC, datetime
+
+        rows = [r for r in self.ledger_rows if r[0] == uid][::-1][:limit]
+        return [
+            LedgerRow(i, d, reason, src, m, datetime.now(UTC))
+            for i, (_, d, reason, src, m) in enumerate(rows, start=1)
+        ]
+
 
 @pytest.fixture
 def fake_db(monkeypatch: pytest.MonkeyPatch) -> FakeDB:
@@ -411,6 +532,26 @@ def fake_db(monkeypatch: pytest.MonkeyPatch) -> FakeDB:
     monkeypatch.setattr(progress_repository, "get_stats", db.get_stats)
     monkeypatch.setattr(progress_repository, "record_completion", db.record_completion)
     monkeypatch.setattr(progress_repository, "claim_client_id", db.claim_client_id)
+    monkeypatch.setattr(
+        progress_repository, "streak_and_weekday", db.streak_and_weekday
+    )
+    monkeypatch.setattr(progress_repository, "level_best", db.level_best)
+    monkeypatch.setattr(game_repository, "judge_best", db.judge_best_stars)
+    for name, fake in {
+        "ensure": db.wallet_ensure,
+        "lock": db.wallet_lock,
+        "get": db.wallet_get,
+        "paid_stars": db.paid_stars,
+        "record_payout": db.record_payout,
+        "list_borders": db.list_borders,
+        "get_border": db.get_border,
+        "owns": db.owns,
+        "buy": db.buy,
+        "update_profile": db.update_profile,
+        "update_border": db.update_border,
+        "ledger": db.ledger,
+    }.items():
+        monkeypatch.setattr(wallet_repository, name, fake)
     for name in (
         "total_stars",
         "tokens_used_today",

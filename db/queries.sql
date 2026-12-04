@@ -4,10 +4,11 @@
 -- (null for every course).
 -- Rules (2026-12-02): a learner sees only the active courses (chapters) of their jenjang that
 -- have levels. Levels unlock in order inside a chapter; chapter n opens once every earlier
--- chapter of the jenjang is fully completed (for 5-unit chapters: its exam was passed).
+-- chapter of the jenjang is fully completed or has its exam passed (2026-12-04: so a PRACTICE
+-- level inserted before an exam someone already passed doesn't close the next chapters).
 -- Current course = course of the most recent completion that still has unfinished levels,
 -- else the lowest-numbered course with unfinished levels, else the first chapter.
--- Stars: only QUIZ and EXAM units (and old levels without a unit kind) can give stars.
+-- Stars: only QUIZ, PRACTICE and EXAM units (and old levels without a unit kind) can give stars.
 -- exam_score = the first exam attempt's score (the recorded score, never overwritten).
 
 -- courses for user
@@ -23,12 +24,16 @@ done as (
 counts as (
   select v.id, v.number,
     (select count(*) from levels l where l.course_id = v.id) as n,
-    (select count(*) from done d where d.course_id = v.id) as n_done
+    (select count(*) from done d where d.course_id = v.id) as n_done,
+    exists (select 1 from done d join levels l on l.course_id = d.course_id
+              and l.position = d.level_position
+            where d.course_id = v.id and l.unit_kind = 'EXAM') as exam_passed
   from vis v
 ),
 opened as (
   select c.id, not exists (
-    select 1 from counts p where p.number < c.number and p.n_done < p.n) as is_open
+    select 1 from counts p where p.number < c.number
+      and p.n_done < p.n and not p.exam_passed) as is_open
   from counts c
 ),
 exam as (
@@ -53,7 +58,8 @@ select c.id, c.number, c.title, c.unit_number, c.unit_label, c.education_level,
   round((count(d.level_position)::numeric / count(l.position)),2) as progress,
   c.id = (select course_id from cur) as is_current,
   coalesce(sum(d.stars), 0) as stars,
-  count(*) filter (where l.unit_kind is null or l.unit_kind in ('QUIZ', 'EXAM')) as star_levels,
+  count(*) filter (where l.unit_kind is null
+                   or l.unit_kind in ('QUIZ', 'PRACTICE', 'EXAM')) as star_levels,
   coalesce((select n from judge where judge.course_id = c.id), 0) as judge_case_count,
   coalesce((select s from judge where judge.course_id = c.id), 0) as judge_stars,
   json_agg(json_build_object('id', l.position, 'type', l.type, 'title', l.title,

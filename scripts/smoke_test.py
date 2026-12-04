@@ -4,7 +4,7 @@
     uv run python scripts/smoke_test.py https://legaloo-backend.vercel.app
 
 It logs in as the demo account (SD) and COMPLETES units 3 and 4 of SD bab 3,
-retakes the bab 1 exam, answers a Judge case (one real Gemini call, 1 Token
+buys a border with the coins, retakes the bab 1 exam, answers a Judge case (one real Gemini call, 1 Token
 Hakim) and syncs offline results, so it changes the database. Re-run db/seed.sql (Part 2 is enough) afterwards to
 reset Budi. Run it right after a fresh seed: the expected numbers assume seeded
 state.
@@ -87,9 +87,15 @@ def main() -> None:
     )
     c1, c2 = by_id.get(101, {}), by_id.get(102, {})
     check(
+        "SD bab 1 has the practice level before the exam",
+        [lv["unitKind"] for lv in c1.get("levels", [])]
+        == ["INTRO", "ILLUSTRATED", "QUIZ", "ADVANCED", "PRACTICE", "EXAM"],
+        c1,
+    )
+    check(
         "finished chapters",
-        (c1.get("stars"), c1.get("maxStars"), c1.get("judgeMaxStars")) == (6, 6, 9)
-        and c1["levels"][4]["examScore"] == 90
+        (c1.get("stars"), c1.get("maxStars"), c1.get("judgeMaxStars")) == (6, 9, 9)
+        and c1["levels"][5]["examScore"] == 90
         and (c2["stars"], c2["levels"][4]["examScore"], c2["judgeMaxStars"])
         == (4, 60, 12)
         and c1["judgeUnlocked"]
@@ -149,6 +155,25 @@ def main() -> None:
     kinds = [s["kind"] for s in r.json().get("steps", [])]
     check("quiz unit with DRAG", kinds == ["QUIZ", "DRAG", "QUIZ"], r.text[:300])
 
+    r = c.get("/courses/101/levels/5/lesson", headers=auth)
+    steps = r.json().get("steps", [])
+    check(
+        "practice level (DRAG in CLASSROOM)",
+        [s["kind"] for s in steps] == ["READ", "DRAG", "DRAG", "DRAG"]
+        and steps[1]["content"]["scene"] == "CLASSROOM"
+        and r.json().get("unitKind") == "PRACTICE",
+        r.text[:300],
+    )
+
+    w = c.get("/me/wallet", headers=auth).json()
+    check(
+        "wallet created with old stars paid (10 x 10)",
+        (w.get("coins"), w.get("ownedBorders"), w.get("equippedBorder"))
+        == (100, [], None),
+        w,
+    )
+    mult = w.get("coinMultiplier", 1.0)
+
     r = c.post(
         "/courses/103/levels/3/complete",
         headers=auth,
@@ -162,6 +187,15 @@ def main() -> None:
         and r.json()["stars"] == 3,
         r.text,
     )
+    # The multiplier may go up with today's play (streak 8 -> weekly = ISO weekday).
+    earned = r.json().get("coinsEarned")
+    mult = r.json().get("coinMultiplier", mult)
+    check(
+        "coins for 3 new stars",
+        earned == round(30 * mult) and r.json().get("coinsBalance") == 100 + earned,
+        r.text[-200:],
+    )
+    wallet_checks(c, auth, 100 + (earned or 0))
 
     p = c.get("/me/progress", headers=auth).json()
     check("progress after", (p["minutesStudied"], p["streakCount"]) == (10, 8), p)
@@ -184,9 +218,13 @@ def main() -> None:
     r = c.get("/courses")
     check("no token 401", r.status_code == 401, r.text)
 
+    r = c.post("/chat", json={"query": "Halo?", "voice_mode": False})
+    check("chat needs login 401", r.status_code == 401, r.text)
+
     with c.stream(
         "POST",
         "/chat",
+        headers=auth,
         json={"query": "Apakah penumpang motor wajib pakai helm?", "voice_mode": False},
     ) as resp:
         answer = "".join(resp.iter_text())
@@ -203,6 +241,50 @@ def main() -> None:
     sys.exit(1 if failures else 0)
 
 
+def wallet_checks(c: httpx.Client, auth: dict[str, str], coins: int) -> None:
+    store = c.get("/store/borders", headers=auth).json()
+    check(
+        "store lists 6 borders",
+        [(b["id"], b["price"]) for b in store][:2]
+        == [("solid_blue", 100), ("solid_red", 150)]
+        and len(store) == 6
+        and not any(b["owned"] for b in store),
+        store,
+    )
+    r = c.post("/store/borders/solid_blue/buy", headers=auth)
+    check(
+        "buy a border",
+        r.status_code == 200
+        and r.json()["coins"] == coins - 100
+        and r.json()["ownedBorders"] == ["solid_blue"],
+        r.text,
+    )
+    r = c.post("/store/borders/solid_blue/buy", headers=auth)
+    check(
+        "buy twice 409", r.status_code == 409 and r.json()["field"] == "owned", r.text
+    )
+    r = c.post("/store/borders/pattern_stars/buy", headers=auth)
+    check(
+        "too few coins 409",
+        r.status_code == 409 and r.json()["detail"].startswith("Koinmu kurang"),
+        r.text,
+    )
+    r = c.patch(
+        "/me/profile",
+        headers=auth,
+        json={"bio": " Kelas 5, ingin jadi hakim! ", "equippedBorder": "solid_blue"},
+    )
+    check(
+        "profile bio + border",
+        r.status_code == 200
+        and (r.json()["bio"], r.json()["equippedBorder"])
+        == ("Kelas 5, ingin jadi hakim!", "solid_blue"),
+        r.text,
+    )
+    r = c.patch("/me/profile", headers=auth, json={"equippedBorder": "pattern_stars"})
+    check("unowned border 403", r.status_code == 403, r.text)
+
+
 def exam_checks(c: httpx.Client, auth: dict[str, str]) -> None:
     r = c.get("/courses/102/levels/5/lesson", headers=auth)
     lesson = r.json()
@@ -217,12 +299,12 @@ def exam_checks(c: httpx.Client, auth: dict[str, str]) -> None:
         r.text[:300],
     )
     r = c.post(
-        "/courses/101/levels/5/complete", headers=auth, json={"correctCount": 10}
+        "/courses/101/levels/6/complete", headers=auth, json={"correctCount": 10}
     )
     check("exam refused by /complete", r.status_code == 400, r.text)
     # A retake after passing: counted, but the recorded score and stars stay.
     r = c.post(
-        "/courses/101/levels/5/exam", headers=auth, json={"answers": [None] * 10}
+        "/courses/101/levels/6/exam", headers=auth, json={"answers": [None] * 10}
     )
     e = r.json()
     check(
@@ -230,6 +312,7 @@ def exam_checks(c: httpx.Client, auth: dict[str, str]) -> None:
         r.status_code == 200
         and (e["score"], e["attemptNumber"], e["recordedScore"]) == (0, 2, 90)
         and (e["passed"], e["examPassed"], e["bestStars"]) == (False, True, 3)
+        and e["coinsEarned"] == 0
         and len(e["review"]) == 10,
         r.text[:400],
     )
@@ -277,6 +360,12 @@ def judge_checks(c: httpx.Client, auth: dict[str, str]) -> None:
         and body["stars"] >= 1,
         body,
     )
+    check(
+        "judge pays coins for new stars",
+        body.get("coinsEarned") == round(body["stars"] * 10 * body["coinMultiplier"])
+        and body.get("coinsBalance") is not None,
+        body,
+    )
     print(
         f"      judge graded={graded} stars={body.get('stars')}: {body.get('feedback')}"
     )
@@ -287,8 +376,10 @@ def judge_checks(c: httpx.Client, auth: dict[str, str]) -> None:
         json={"verdict": right, "mode": "VERDICT_ONLY"},
     )
     check(
-        "judge verdict-only costs no token",
-        r.status_code == 200 and r.json()["tokensLeft"] == body["tokensLeft"],
+        "judge verdict-only costs no token, no coins for fewer stars",
+        r.status_code == 200
+        and r.json()["tokensLeft"] == body["tokensLeft"]
+        and r.json()["coinsEarned"] == 0,
         r.text,
     )
 
@@ -341,7 +432,7 @@ def offline_checks(c: httpx.Client, auth: dict[str, str]) -> None:
         "minutesSpent": 5,
     }
     locked = {**level4, "clientId": str(uuid.uuid4()), "courseId": 104, "levelId": 1}
-    exam = {**level4, "clientId": str(uuid.uuid4()), "courseId": 101, "levelId": 5}
+    exam = {**level4, "clientId": str(uuid.uuid4()), "courseId": 101, "levelId": 6}
     before = c.get("/me/progress", headers=auth).json()["minutesStudied"]
     r = c.post("/sync", headers=auth, json={"events": [level4, locked, exam]})
     res = r.json().get("results", [])
@@ -351,6 +442,8 @@ def offline_checks(c: httpx.Client, auth: dict[str, str]) -> None:
         and [x["status"] for x in res] == ["APPLIED", "REJECTED", "REJECTED"]
         and res[0]["stars"] == 0  # unit 4 gives no stars
         and "koneksi" in (res[2]["detail"] or "")
+        and res[0]["coinsEarned"] == 0  # no stars, no coins
+        and r.json()["coinsBalance"] is not None
         and r.json()["progress"]["minutesStudied"] == before,
         r.text[:400],
     )

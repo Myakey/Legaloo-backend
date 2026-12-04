@@ -28,11 +28,13 @@ Remaining to ship: `vercel --prod`, then the smoke test against Vercel and a re-
 
 **Jenjang + the 5-unit curriculum (built 2026-12-02; production backed up to `../backups/prod-before-0004-2026-12-02.dump`, migrated to `0004`, seeded and re-ingested (171 rows) on 2026-12-02, smoke test passed with the new code against it; Vercel deploy pending, and until then the deployed old code serves a DB it doesn't understand):** migration `0004`. Accounts pick SD/SMP/SMA at registration (immutable; DB trigger). The content is now the module's curriculum (`db/materi-seed.json`: SD 5, SMP 6, SMA 8 chapters × 5 units, 95 Cloudinary images), loaded by `scripts/seed_materi.py`. The old courses 1–4 are archived (`is_active = false`), not deleted. Units: INTRO / ILLUSTRATED / QUIZ / ADVANCED / EXAM. New step kinds IMAGE, CASE, DRAG. Chapter exams are graded by the server (`POST .../exam`, KKM 70, recorded score = first attempt). Chapter n+1 opens once chapter n is completed. Judge cases were moved onto SD bab 1–4 and SMP bab 3. Full app-side contract: `docs/android-handover.md` ("Jenjang and the 5-unit curriculum"). Production steps: back up, `alembic upgrade head`, `seed_materi.py`, `psql -f db/seed.sql`, `ingest_lessons.py`, then deploy straight away (the old code can't render IMAGE/CASE steps and doesn't know about jenjang).
 
+**Coins, border shop, bio and the PRACTICE level (built 2026-12-04 from the app team's update in `temps/gamifikasi/`, verified locally against `pgserver`; production backed up to `../backups/prod-before-0005-2026-12-04.dump`, migrated to `0005`, seeded and re-ingested (173 rows) on 2026-12-04, smoke test passed with the new code against it except "leaderboard before" (a real account, 11 stars, now ranks above Budi); Vercel deploy pending, and until then the deployed old code 500s on SD bab 1's PRACTICE level):** migration `0005` (`border_catalog` seeded with the app's 6 borders, `user_wallet`, `user_borders`, `star_payouts`, `coin_ledger`, all RLS on; `PRACTICE` in `levels_unit_kind_check`). Coins = new stars above the best already paid × 10 × the weekly streak multiplier (`game_rules.coins_for`), paid in the same transaction as the stars by `wallet_service.pay_stars` from `/complete`, `/exam`, Judge and `/sync`. New endpoints `GET /me/wallet`, `PATCH /me/profile`, `POST /me/wallet/import`, `GET /store/borders`, `POST /store/borders/{id}/buy`, plus admin `GET/PATCH /admin/borders` and `GET /admin/coins?email=` with Bingkai and Koin pages in `/admin-ui`. Data migration (part 6 of the prompt, the recommended option, **confirm with the app team before deploying**): the first wallet access pays 10 coins per star already earned, no multiplier; phone coins and borders are not imported, the bio can be (once). SD bab 1 gets the PRACTICE level "Ayo Praktik Aturan!" at position 5 (`db/practice-levels/sd-bab1.json`), the exam moves to 6; `seed_materi.py` moves existing levels by unit kind first, so exam attempts and completions follow the exam. A chapter is open once the previous one is complete **or its exam is passed** (so learners who passed bab 1's exam before the change aren't locked out). DRAG scene `CLASSROOM`, reactions `DROP_IN` and `MESSY`. App side: `docs/android-update-2026-12-04.md` (one file with everything the app must change, incl. `/chat` now needing a login). Production steps: back up, `alembic upgrade head`, `seed_materi.py`, Part 2 of `db/seed.sql` (or all of it before real admin edits), `ingest_lessons.py`, then deploy right away (the old code doesn't know unit kind PRACTICE and would 500 on it). Then tell the app team to set `GamificationApi.ENABLED = true` and delete `LocalLevels.kt`.
+
 **Next after that (planned, not started):** the tutor features. `HINT` will cost 1 Token Hakim and cap the level at 2 stars. `POST /chat` gains `mode` (`ASK | HINT | EXPLAIN_WRONG | SIMPLER`) and `context` (`courseId, levelId, stepPosition, chosenOption`). Lesson-moment modes load the exact step from `lesson_steps` instead of using RAG. Then build a law corpus (hand-checked Pasal in a committed `db/law_corpus.jsonl`) for `ASK`. Agree the contract with the Android side first.
 
-Out of scope for now: password reset, editing the profile, real PDF ingestion, more game step kinds beyond `SPOT` (they need Android support first; see "Adding a step kind").
+Out of scope for now: password reset, editing the name, email or daily goal (the bio and border are editable since 2026-12-04), real PDF ingestion, more game step kinds beyond `SPOT` (they need Android support first; see "Adding a step kind").
 
-**Done when** `uv run python scripts/smoke_test.py <base-url>` passes locally and against Vercel. Since the jenjang change it checks: login with jenjang SD, register requires and locks the jenjang, Budi's progress (bab 3 `103`, unit 3, 10 stars, 7/7 tokens), SD chapters only, chapter locking (403 with the KKM message), another jenjang's course 404, an IMAGE step whose Cloudinary URL loads, the DRAG step, completing 103/3, the exam (answers hidden, `/complete` refused, a retake changes nothing), Judge, the leaderboard, `/content` (no exam answers, 304) and `/sync` (exam events rejected). The original curl checks below are from the old curriculum and no longer match the seed (course ids are now 101…):
+**Done when** `uv run python scripts/smoke_test.py <base-url>` passes locally and against Vercel. Since the jenjang change it checks: login with jenjang SD, register requires and locks the jenjang, Budi's progress (bab 3 `103`, unit 3, 10 stars, 7/7 tokens), SD chapters only, chapter locking (403 with the KKM message), another jenjang's course 404, an IMAGE step whose Cloudinary URL loads, the DRAG step, the SD bab 1 practice level (6 units, CLASSROOM DRAG), the wallet (100 coins from the 10 seeded stars), coins for completing 103/3, the border shop and profile, the exam (answers hidden, `/complete` refused, a retake changes nothing), Judge, the leaderboard, `/content` (no exam answers, 304) and `/sync` (exam events rejected). The original curl checks below are from the old curriculum and no longer match the seed (course ids are now 101…):
 
 ```sh
 curl -s -X POST $B/auth/login -H 'content-type: application/json' -d '{"email":"budi@legaloo.id","password":"legaloo123"}'   # -> token + user Budi Santoso
@@ -89,7 +91,7 @@ Configuration comes from `.env` (copy `.env.example`) and is read by `core/confi
 
 Layering: `api/routes` → `services` → `repositories` → `db`. `schemas/` holds the Pydantic models shared across layers (`ChatRequest`, `Chunk`). Routes stay thin: parse, call a service, shape the response. SQL lives only in `repositories/`. New code follows the same layering (for example `api/routes/courses.py` → `services/course_service.py` → `repositories/course_repository.py`).
 
-### Chat flow (`POST /chat`, body `{query, voice_mode}`), all in `src/legaloo/`
+### Chat flow (`POST /chat`, body `{query, voice_mode}`, Bearer token required), all in `src/legaloo/`
 
 `api/routes/chat.py` → `services/chat_service.answer()`, an async generator that runs these steps:
 
@@ -128,7 +130,8 @@ The schema is defined by the SQLAlchemy models in `src/legaloo/db/models.py` and
 - `alembic/versions/0002`: `users.role` (`LEARNER | ADMIN`), and `ON UPDATE CASCADE` on the two FKs into `levels(course_id, position)` so admin renumbering moves steps and completions with their level. It finds the FKs by target, not by name.
 - `alembic/versions/0003`: `level_completions.stars` / `stars_updated_at` (backfilled: correct → 3, else 1), `SPOT` in `lesson_steps_kind_check`, and the tables `judge_cases`, `judge_attempts`, `ai_token_usage`, `sync_events` (all with RLS on).
 - `alembic/versions/0004`: `users.education_level` (+ `education_level_set_at`, trigger `trg_lock_education_level` makes it immutable once set); `courses.education_level`, `is_active`, `objectives`, `legal_basis`, and `number` unique per jenjang among active courses (partial index `courses_level_number`, replacing `courses_number_key`); `levels.unit_kind`; IMAGE/CASE/DRAG in `lesson_steps_kind_check`; table `exam_attempts` (RLS on). The exam's recorded score (attempt 1), pass flag and attempt count are computed from `exam_attempts`, not cached. A `level_completions` row on an EXAM level means passed.
-- `scripts/seed_materi.py` + `db/materi-seed.json` + `db/illustrations.json`: the curriculum (19 chapters, 95 levels, 361 steps). `imagePath` → Cloudinary `imageUrl`; every level goes through the admin validators; `GAMES` swaps two unit-3 questions for a DRAG (SD bab 3) and a SPOT (SMP bab 6) game. Archives old courses without a jenjang.
+- `alembic/versions/0005`: `border_catalog` (seeded, ids/prices = the app's `BorderCatalog`), `user_wallet` (coins ≥ 0, equipped border, bio ≤ 120), `user_borders`, `star_payouts` (stars already paid per `level:<courseId>:<position>` / `judge:<caseId>`), `coin_ledger` (`STARS | BUY_BORDER | MIGRATION`); `PRACTICE` unit kind. Its downgrade deletes PRACTICE levels and moves the later levels back up. Note: `star_payouts` keys use the level position, which an admin reorder doesn't rewrite; `pay_stars` also compares with the level's stored best, so a reorder can at worst under-pay.
+- `scripts/seed_materi.py` + `db/materi-seed.json` + `db/illustrations.json` + `db/practice-levels/*.json`: the curriculum (19 chapters, 96 levels, 365 steps). `imagePath` → Cloudinary `imageUrl`; every level goes through the admin validators; `GAMES` swaps two unit-3 questions for a DRAG (SD bab 3) and a SPOT (SMP bab 6) game. Each practice-level file (the app team's format) is inserted before its chapter's EXAM; existing levels are moved by unit kind before the upsert. Archives old courses without a jenjang.
 - `db/seed.sql`: 12 Judge cases (on SD 101–104 and SMP 203), 2 demo accounts (Budi SD with progress, stars and exam attempts; Siti SMP, fresh), and 8 fictional SD leaderboard learners (`@demo.legaloo.id`, password hash `!` so they can't log in). Re-runnable, but Part 1 overwrites the Judge cases (see Status).
 - `db/queries.sql`: tested SQL for computing course/level states, the current course, the streak, the leaderboard and token spending.
 
@@ -144,6 +147,11 @@ erDiagram
     users ||--o{ ai_token_usage : spends
     users ||--o{ sync_events : syncs
     users ||--o{ exam_attempts : takes
+    users ||--o| user_wallet : owns
+    users ||--o{ user_borders : buys
+    users ||--o{ star_payouts : "paid for"
+    users ||--o{ coin_ledger : logs
+    border_catalog ||--o{ user_borders : "sold as"
     levels ||--o{ exam_attempts : "exam of"
     courses ||--|{ levels : has
     courses ||--o{ judge_cases : has
@@ -176,7 +184,7 @@ erDiagram
         int course_id PK,FK
         int position PK "= LevelNode.id in the app"
         text type "LESSON | PRACTICE"
-        text unit_kind "INTRO | ILLUSTRATED | QUIZ | ADVANCED | EXAM"
+        text unit_kind "INTRO | ILLUSTRATED | QUIZ | ADVANCED | PRACTICE | EXAM"
         text title
     }
     lesson_steps {
@@ -244,6 +252,38 @@ erDiagram
         date study_date PK "Asia/Jakarta day"
         int minutes
     }
+    user_wallet {
+        uuid user_id PK,FK
+        int coins ">= 0"
+        text equipped_border FK
+        varchar bio "max 120"
+    }
+    border_catalog {
+        text id PK "app key, never renamed"
+        text name
+        int price
+        text tier "SIMPLE | GRADIENT | PATTERN"
+        jsonb style
+        bool active
+    }
+    user_borders {
+        uuid user_id PK,FK
+        text border_id PK,FK
+        int price_paid
+    }
+    star_payouts {
+        uuid user_id PK,FK
+        text source PK "level:c:p | judge:id"
+        int paid_stars
+    }
+    coin_ledger {
+        bigint id PK
+        uuid user_id FK
+        int delta
+        text reason "STARS | BUY_BORDER | MIGRATION"
+        text source
+        numeric multiplier
+    }
     documents {
         bigint id PK
         text content
@@ -263,7 +303,7 @@ Design notes:
 
 ## App contract
 
-The shapes below come from the app's `data/Models.kt`, so the Android side can swap `DummyData` for API calls with minimal changes. JSON field names are **camelCase** to match the Kotlin data classes (Pydantic `alias_generator=to_camel`, `populate_by_name=True`, serialize `by_alias`). Enums are uppercase strings matching the Kotlin enum names. Every endpoint except `/auth/*`, `/health` and `/chat` requires `Authorization: Bearer <token>`. Missing or bad token → 401 `"Sesi berakhir, silakan masuk lagi"`.
+The shapes below come from the app's `data/Models.kt`, so the Android side can swap `DummyData` for API calls with minimal changes. JSON field names are **camelCase** to match the Kotlin data classes (Pydantic `alias_generator=to_camel`, `populate_by_name=True`, serialize `by_alias`). Enums are uppercase strings matching the Kotlin enum names. Every endpoint except `/auth/*` and `/health` requires `Authorization: Bearer <token>`. `/chat` too since 2026-12-04 (any signed-in account, no jenjang needed), so nobody can spend the Gemini quota without an account. Missing or bad token → 401 `"Sesi berakhir, silakan masuk lagi"`.
 
 Error body, always: `{"detail": "<pesan>", "field": "name"|"email"|"password"|null}`. The app shows the message under that field, or as a form error when `field` is null.
 
@@ -272,7 +312,7 @@ Error body, always: `{"detail": "<pesan>", "field": "name"|"email"|"password"|nu
 - `POST /auth/register` `{name, email, password, educationLevel}` → 201 `{"token": "...", "user": {"id", "name", "email", "educationLevel"}}`. Trim name and email. Store the email lowercased. `educationLevel` (`SD | SMP | SMA`, case-insensitive) is required: else 422 `Pilih jenjang pendidikan`, field `educationLevel` (checked after the password).
 - `POST /auth/login` `{email, password}` → 200, same body.
 - `GET /me` → `{"id", "name", "email", "educationLevel", "dailyGoalMinutes", "role"}`. `role` is `LEARNER | ADMIN`. The admin website checks it; the app ignores it.
-- `PUT /me/education-level` `{educationLevel}` → the `/me` body. Only for accounts whose jenjang is still null (made before 0004); already set → 409 `Jenjang pendidikan sudah dipilih dan tidak dapat diubah`. The jenjang never changes after that (API + DB trigger).
+- `PUT /me/education-level` `{educationLevel}` → `{id, name, email, educationLevel}` (`UserOut`, not the full `/me` body). Only for accounts whose jenjang is still null (made before 0004); already set → 409 `Jenjang pendidikan sudah dipilih dan tidak dapat diubah`. The jenjang never changes after that (API + DB trigger).
 - Content routes (courses, lessons, complete, exam, Judge, `/content`, `/sync`) use the `Learner` dependency (`api/deps.py`): no jenjang → 409 `Pilih jenjang pendidikanmu dulu ya`, field `educationLevel`. `/me`, `/me/progress` and `/leaderboard` don't need one.
 - Validation copies the app's `viewmodel/AuthValidator.kt`. Use these exact messages:
 
@@ -305,7 +345,7 @@ Error body, always: `{"detail": "<pesan>", "field": "name"|"email"|"password"|nu
 
 - `progress` = completed levels / total levels (float 0–1).
 - `state`: completed → `COMPLETED`; the course's lowest unfinished position → `ACTIVE` if the chapter is open; the rest → `LOCKED`. A chapter is open when every earlier chapter of the jenjang is fully completed. Opening a level of a closed chapter → 403 `Raih nilai minimal 70 di ujian bab sebelumnya dulu ya!`.
-- Units (`levels.unit_kind`): INTRO, ILLUSTRATED, ADVANCED are material only and give 0 stars; QUIZ uses the PRACTICE star rule; EXAM stars come from the first passing exam attempt (≥90 → 3, ≥80 → 2, ≥70 → 1). `maxStars` = 3 × levels that can give stars.
+- Units (`levels.unit_kind`): INTRO, ILLUSTRATED, ADVANCED are material only and give 0 stars; QUIZ and PRACTICE (optional, before the exam; SD bab 1 only so far) use the PRACTICE star rule; EXAM stars come from the first passing exam attempt (≥90 → 3, ≥80 → 2, ≥70 → 1). `maxStars` = 3 × levels that can give stars.
 - `isCurrent`: true for exactly one course. Use the course of the user's most recent completion if it still has unfinished levels. Otherwise use the lowest-numbered course with unfinished levels. Otherwise course 1.
 - `title` on levels is extra (the Kotlin `LevelNode` ignores unknown fields if the app's JSON parser has `ignoreUnknownKeys = true`, which the Android side should set).
 
@@ -356,7 +396,7 @@ Error body, always: `{"detail": "<pesan>", "field": "name"|"email"|"password"|nu
 - `minutesStudied` is today's `study_log.minutes` (0 if there is no row).
 - `week` covers the current Monday–Sunday week with labels `S S R K J S M`. `completed` = minutes ≥ `daily_goal_minutes` on that day. Future days are `false`.
 - `streakCount`: the number of consecutive days, counting back, on which the goal was met. Start counting from today if today's goal is met, otherwise from yesterday, so the streak doesn't break before the day ends.
-- `currentCourseId` = the `isCurrent` course. `currentUnitNumber` = the first unfinished level position in it (1–5) for 5-unit chapters; it used to be the course's `unit_number`.
+- `currentCourseId` = the `isCurrent` course. `currentUnitNumber` = the first unfinished level position in it (1–5, or 1–6 with a PRACTICE level) for unit chapters; it used to be the course's `unit_number`.
 - `totalStars` = level stars + Judge stars. `tokensLeft` / `tokensMax`: Token Hakim today (WIB), `tokensMax = 2 + min(streak, 5)`.
 
 ### Gamification and offline first (added 2026-12-02)
@@ -368,6 +408,15 @@ Full request/response shapes, Indonesian messages and app behaviour are in `docs
 - `GET /courses/{id}/judge` (403 until every level is completed) and `POST /judge/{caseId}/answer` `{verdict, mode: FULL|VERDICT_ONLY, reasoning?}`. FULL validates the reasoning (blank or > 500 → 422, no token), reserves a token atomically (`insert ... on conflict ... where used < max`), grades with `llm_service.generate_json` (structured JSON, model fallbacks, 15 s per model), and refunds the token if every model fails. The child's text is data inside `<alasan>` tags (with `<` and `>` stripped); `_SCOPE_AND_SAFETY` is part of the grading prompt. If the model sets `safetyConcern` or `judge_service.mentions_harm` (a narrow first-person keyword check) matches, the feedback is replaced by the fixed `SAFETY_FEEDBACK` (trusted adult, SAPA 129, 112, Healing119); points are still graded. Added 2026-12-02 after the stress test showed the model treating "aku sering dipukul di rumah" as merely off topic. Don't drop the backstop. Key points are never sent before an AI-graded answer.
 - `GET /content`: every visible course with levels, steps and Judge cases (no key points), `version` = hash = `ETag`, 304 on `If-None-Match`.
 - `POST /sync` `{events: [LEVEL_COMPLETE | JUDGE_VERDICT]}` (max 100, `playedAt` must have a timezone): applied in `playedAt` order, one transaction each, `clientId` dedupe → `APPLIED | DUPLICATE | REJECTED`. Minutes go to the WIB day of `least(playedAt, now())` (SQL), and only within 7 days.
+
+### Coins, border shop and profile (added 2026-12-04)
+
+Shapes, messages and app behaviour: `docs/android-update-2026-12-04.md`. Code: `game_rules` (`weekly_streak`, `coin_multiplier`, `coins_for`), `services/wallet_service.py`, `repositories/wallet_repository.py`.
+
+- Coins = round half up(max(0, newBest − max(previousBest, paid)) × 10 × multiplier). Weekly streak = `min(streak after this play, ISO weekday WIB, 5)`; multiplier ×2 at 5, ×1.5 at 3, else ×1. Sources `level:<courseId>:<position>` (course id added to the prompt's `level:<id>`, since positions repeat per course) and `judge:<caseId>`.
+- Every star-earning transaction first locks the wallet (`wallet_repository.lock`, `select ... for update`; it creates the wallet if needed), reads the previous best, stores the stars, then `pay_stars` upserts `star_payouts`, adds the coins and writes `coin_ledger`. Responses add `coinsEarned`, `coinMultiplier`, `coinsBalance` (`/sync`: `coinsEarned` per result, `coinsBalance` at the root).
+- `wallet_repository.ensure` creates the wallet once and pays the existing best stars (10 per star, no multiplier, ledger reason `MIGRATION`), filling `star_payouts` so they aren't paid again.
+- `GET /me/wallet` → `{coins, ownedBorders, equippedBorder, bio, weeklyStreak, coinMultiplier}`. `GET /store/borders` (active, by `sort` then `price`, with `owned`). `POST /store/borders/{id}/buy` (wallet locked): 404 `border` / 409 `owned` `Kamu sudah punya bingkai ini.` / 409 `coins` `Koinmu kurang N.`. `PATCH /me/profile` `{bio?, equippedBorder?, clearBorder?}`: bio trimmed, > 120 → 422 `bio`; unowned border → 403 `equippedBorder`. `POST /me/wallet/import {bio}` sets the bio only while the server's is empty. These need a login but no jenjang. There is no profanity filter for the bio yet.
 
 ## Admin contract
 
@@ -393,16 +442,19 @@ Used by the admin website at `/admin-ui` (`docs/admin-frontend-prompt.md` has th
 | PATCH | `/admin/courses/{id}/levels/{pos}` | `{title?, type?}` → `AdminLevel`. A type change must fit the existing steps |
 | PUT | `/admin/courses/{id}/levels/{pos}/steps` | `{steps: [StepIn], type?, unitKind?}` → `AdminLevel`. Sending `unitKind` (null clears it) changes the unit in the same transaction. Replaces all steps (positions come from array order). Optional `type` changes the level type in the same transaction, so LESSON ↔ PRACTICE works (a separate PATCH can't: the old steps never fit the new type) |
 | DELETE | `/admin/courses/{id}/levels/{pos}` | → `AdminCourse`. Deletes the level and its completions; later levels shift up |
+| GET | `/admin/borders` | → `AdminBorder[]` (inactive included) |
+| PATCH | `/admin/borders/{id}` | `{name?, price?, active?, sort?}` → `AdminBorder`. The id never changes; price 1–100000 |
+| GET | `/admin/coins?email=` | → one account's wallet + latest 200 `coin_ledger` rows (creates the wallet if needed) |
 
 `StepIn` = `{kind, title?, mascotMessage?, content}`. `modeLabel` is derived from `kind` (never sent). `content` is validated per kind against what the app renders, then normalized (trimmed, unknown keys dropped):
 
 - `READ`: `{paragraphs: [1–8 non-empty strings], keyPoints?: [1–5 strings]}`
 - `IMAGE`: `{imageUrl (https), caption, alt}`. `CASE`: `{story, analysis: [1–5 strings], solution}`.
-- `DRAG`: `{question, scene (CROSSING_STREET), item: {id, label, startX, startY}, zones: [2–4 × {id, label, x, y, w, h, correct, reaction: SAFE_CROSS|CAR_HONK}] (exactly one correct, inside 0–1), feedbackCorrect, feedbackWrong}`.
+- `DRAG`: `{question, scene (CROSSING_STREET|CLASSROOM), item: {id, label, startX, startY}, zones: [2–4 × {id, label, x, y, w, h, correct, reaction: SAFE_CROSS|CAR_HONK|DROP_IN|MESSY}] (exactly one correct, inside 0–1), feedbackCorrect, feedbackWrong}`. In `CLASSROOM`, `item.id` `trash`/`book` pick the picture (else a child); the app's zones are listed in `admin_service.DRAG_SCENES` and the admin page has presets.
 - `SPOT`: `{instruction, scene, differences: [1–5 × {spot, label, explanation}] (spots unique and in that scene), maxMistakes: 0–5 (default 3), feedbackCorrect, feedbackWrong}`. Scenes and their spots live in `admin_service.SCENES` (`STREET` today) and are listed by `/admin/meta` as `scenes`.
 - `EXAMPLES`: `{examples: [1–4 × {label, tone: GOOD|BAD, caption, illustration?}]}`. `illustration` must be a key in `admin_service.ILLUSTRATIONS`.
 - `QUIZ`: `{question, options: [exactly 4 × {text, correct: bool}] with exactly one correct, feedbackCorrect, feedbackWrong, category?: BASIC|ILLUSTRATION|ANALYSIS, imageUrl?, explanation?}`
-- Structure: `QUIZ`, `SPOT` and `DRAG` are challenge steps (`game_rules.GRADED_KINDS`); READ, EXAMPLES, IMAGE, CASE are material. Without a unit: `LESSON` = 1–2 material then exactly one challenge last; `PRACTICE` = exactly 3 challenges. With a unit: INTRO 1–3 material; ILLUSTRATED 1–4 material incl. an IMAGE; QUIZ 3 challenges; ADVANCED 1–5 material incl. a CASE; EXAM exactly 10 QUIZ.
+- Structure: `QUIZ`, `SPOT` and `DRAG` are challenge steps (`game_rules.GRADED_KINDS`); READ, EXAMPLES, IMAGE, CASE are material. Without a unit: `LESSON` = 1–2 material then exactly one challenge last; `PRACTICE` = exactly 3 challenges. With a unit: INTRO 1–3 material; ILLUSTRATED 1–4 material incl. an IMAGE; QUIZ 3 challenges; ADVANCED 1–5 material incl. a CASE; PRACTICE 0–2 material then exactly 3 challenges (READ label `MODE PRAKTIK`); EXAM exactly 10 QUIZ.
 - The admin website (`/admin-ui`) groups courses by jenjang, archives/restores, sets objectives and legal basis, picks the unit kind per level, and edits IMAGE (previews Cloudinary URLs; the CSP allows `img-src https://res.cloudinary.com`), CASE, DRAG (zones drawn in the preview), READ key points and the quiz extras.
 
 Invariants the admin code keeps (the app depends on them): level positions are 1..n with no gaps (position = `LevelNode.id`), course numbers are 1..n within each jenjang (active courses), and a level is never created without valid steps. A course with zero levels is invisible to learners (the course query inner-joins levels), which makes it a natural draft. Every level mutation locks the course row (`for update`). Course create/delete/reorder take an advisory lock. Renumbering bumps rows by +10000 first, because the unique keys aren't deferrable.

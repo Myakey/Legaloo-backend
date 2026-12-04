@@ -66,6 +66,7 @@ UNIT_TYPES = {
     "ILLUSTRATED": "LESSON",
     "QUIZ": "PRACTICE",
     "ADVANCED": "LESSON",
+    "PRACTICE": "PRACTICE",
     "EXAM": "PRACTICE",
 }
 UNIT_LABELS = {
@@ -73,8 +74,12 @@ UNIT_LABELS = {
     "ILLUSTRATED": "Unit 2: Penjelasan + ilustrasi",
     "QUIZ": "Unit 3: Kuis singkat",
     "ADVANCED": "Unit 4: Materi lanjutan + kasus",
+    "PRACTICE": "Praktik: game (sebelum ujian)",
     "EXAM": "Unit 5: Ujian bab",
 }
+# A PRACTICE unit: optional material first, then exactly this many challenges.
+PRACTICE_MAX_MATERIAL = 2
+PRACTICE_CHALLENGES = 3
 EXAM_QUESTIONS = 10
 
 # Keys the Android app maps to its own Compose Canvas drawings. Add a key here
@@ -108,10 +113,16 @@ SCENES: dict[str, dict[str, object]] = {
 # can draw/play them; unknown keys are rejected.
 DRAG_SCENES = {
     "CROSSING_STREET": "Jalan raya dengan zebra cross dan mobil yang lewat",
+    "CLASSROOM": "Ruang kelas: rak buku kiri (x 0.02 w 0.25 y 0.18 h 0.6), jendela "
+    "(x 0.37 w 0.26 y 0.06 h 0.34), kolong meja (x 0.35 w 0.3 y 0.62 h 0.2), tempat "
+    "sampah (x 0.74 w 0.24 y 0.5 h 0.4). ID tokoh: trash = bungkus jajan, book = "
+    "buku, lainnya tokoh anak.",
 }
 DRAG_REACTIONS = {
     "SAFE_CROSS": "Tokoh menyeberang dengan aman",
     "CAR_HONK": "Mobil membunyikan klakson (tempat berbahaya)",
+    "DROP_IN": "Benda masuk ke tempatnya (tutup terbuka + kilau)",
+    "MESSY": "Kelas jadi berantakan (tempat yang salah)",
 }
 MAX_ZONES = 4
 
@@ -128,7 +139,9 @@ MAX_EXAMPLES = 4
 RULES = {
     "LESSON": "Tanpa unit: 1-2 langkah materi, lalu tepat 1 tantangan (QUIZ/SPOT/DRAG) "
     "di akhir.",
-    "PRACTICE": "Tanpa unit: tepat 3 tantangan (QUIZ/SPOT/DRAG).",
+    "PRACTICE": "Tanpa unit: tepat 3 tantangan (QUIZ/SPOT/DRAG). Unit Praktik: 0-2 "
+    "langkah materi, lalu tepat 3 tantangan; bintang seperti latihan (3/3 benar = 3), "
+    "dan ujian bab terbuka setelah praktik selesai.",
     "INTRO": "Unit 1: 1-3 langkah materi (READ/EXAMPLES/IMAGE/CASE), tanpa tantangan. "
     "Tidak memberi bintang.",
     "ILLUSTRATED": "Unit 2: 1-4 langkah materi, minimal 1 IMAGE. Tidak memberi bintang.",
@@ -442,6 +455,8 @@ _CONTENT_CHECKS = {
 def mode_label(kind: str, content: dict[str, Any], unit_kind: str | None) -> str:
     """The header label the app shows above a step. Never sent by the admin."""
     if unit_kind is not None:
+        if kind == "READ" and unit_kind == "PRACTICE":
+            return "MODE PRAKTIK"
         if kind == "READ":
             return "MATERI LANJUTAN" if unit_kind == "ADVANCED" else "MATERI"
         if kind == "QUIZ":
@@ -474,6 +489,18 @@ def _check_unit(unit_kind: str, kinds: list[str], field: str) -> None:
     if unit_kind == "QUIZ":
         if len(kinds) != 3 or not all(graded):
             raise _bad(f"{label} harus berisi tepat 3 tantangan (kuis/game)", field)
+    elif unit_kind == "PRACTICE":
+        n = len(kinds) - PRACTICE_CHALLENGES
+        if (
+            not 0 <= n <= PRACTICE_MAX_MATERIAL
+            or not all(graded[n:])
+            or not all(material[:n])
+        ):
+            raise _bad(
+                f"{label} harus berisi 0-{PRACTICE_MAX_MATERIAL} langkah materi, lalu "
+                f"tepat {PRACTICE_CHALLENGES} tantangan (kuis/game)",
+                field,
+            )
     elif unit_kind == "EXAM":
         if len(kinds) != EXAM_QUESTIONS or any(k != "QUIZ" for k in kinds):
             raise _bad(f"{label} harus berisi tepat {EXAM_QUESTIONS} soal QUIZ", field)

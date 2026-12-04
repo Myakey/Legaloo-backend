@@ -8,7 +8,7 @@ from .base import CamelModel
 LevelType = Literal["LESSON", "PRACTICE"]
 LevelStateName = Literal["COMPLETED", "ACTIVE", "LOCKED"]
 StepKind = Literal["READ", "EXAMPLES", "QUIZ", "SPOT", "IMAGE", "CASE", "DRAG"]
-UnitKind = Literal["INTRO", "ILLUSTRATED", "QUIZ", "ADVANCED", "EXAM"]
+UnitKind = Literal["INTRO", "ILLUSTRATED", "QUIZ", "ADVANCED", "PRACTICE", "EXAM"]
 
 
 class LevelNode(CamelModel):
@@ -32,7 +32,7 @@ class Course(CamelModel):
     is_current: bool
     levels: list[LevelNode]
     stars: int = 0
-    max_stars: int = 0  # 3 per level that can give stars (units 3 and 5: 6 per bab)
+    max_stars: int = 0  # 3 per level that can give stars (QUIZ, PRACTICE, EXAM units)
     education_level: str | None = None
     objectives: list[str] = Field(default_factory=list)  # "Tujuan pembelajaran"
     legal_basis: list[str] = Field(default_factory=list)  # "Dasar hukum"
@@ -112,6 +112,10 @@ class CompleteResponse(CamelModel):
     progress: UserProgress
     stars: int  # this play
     best_stars: int  # kept best, shown on the level map
+    # Coins for the stars above the best already paid (0 on a replay or a retry).
+    coins_earned: int = 0
+    coin_multiplier: float = 1.0
+    coins_balance: int | None = None
 
 
 class ExamSubmitRequest(CamelModel):
@@ -144,3 +148,6 @@ class ExamResult(CamelModel):
     review: list[ExamReviewItem]
     course: Course
     progress: UserProgress
+    coins_earned: int = 0
+    coin_multiplier: float = 1.0
+    coins_balance: int | None = None

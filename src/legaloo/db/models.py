@@ -8,6 +8,7 @@ expression indexes it misreads) go into the migration by hand.
 
 import uuid
 from datetime import date, datetime
+from decimal import Decimal
 from typing import Any
 
 from sqlalchemy import (
@@ -18,7 +19,9 @@ from sqlalchemy import (
     ForeignKeyConstraint,
     Index,
     Integer,
+    Numeric,
     SmallInteger,
+    String,
     Text,
     UniqueConstraint,
     cast,
@@ -137,7 +140,8 @@ class Level(Base):
         CheckConstraint("position > 0", name="levels_position_check"),
         CheckConstraint("type in ('LESSON', 'PRACTICE')", name="levels_type_check"),
         CheckConstraint(
-            "unit_kind in ('INTRO', 'ILLUSTRATED', 'QUIZ', 'ADVANCED', 'EXAM')",
+            "unit_kind in "
+            "('INTRO', 'ILLUSTRATED', 'QUIZ', 'ADVANCED', 'PRACTICE', 'EXAM')",
             name="levels_unit_kind_check",
         ),
     )
@@ -342,6 +346,107 @@ class SyncEvent(Base):
     client_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
     kind: Mapped[str] = mapped_column(Text)
     received_at: Mapped[datetime] = mapped_column(
+        TIMESTAMP(timezone=True), server_default=func.now()
+    )
+
+
+class BorderCatalog(Base):
+    """Avatar borders sold in the shop. `id` is the key the app draws by: never
+    rename one. Seeded by migration 0005 with the app's 6 launch borders."""
+
+    __tablename__ = "border_catalog"
+    __table_args__ = (
+        CheckConstraint("price > 0", name="border_catalog_price_check"),
+        CheckConstraint(
+            "tier in ('SIMPLE', 'GRADIENT', 'PATTERN')",
+            name="border_catalog_tier_check",
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(Text, primary_key=True)
+    name: Mapped[str] = mapped_column(Text)
+    price: Mapped[int] = mapped_column(Integer)
+    tier: Mapped[str] = mapped_column(Text)
+    style: Mapped[dict[str, Any]] = mapped_column(JSONB)  # colours for the app
+    active: Mapped[bool] = mapped_column(server_default="true")
+    sort: Mapped[int] = mapped_column(Integer, server_default="0")
+
+
+class UserWallet(Base):
+    """Coins, equipped border and bio. Created on first use (wallet_repository.ensure),
+    which also pays the stars earned before coins existed."""
+
+    __tablename__ = "user_wallet"
+    __table_args__ = (CheckConstraint("coins >= 0", name="user_wallet_coins_check"),)
+
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    coins: Mapped[int] = mapped_column(Integer, server_default="0")
+    equipped_border: Mapped[str | None] = mapped_column(ForeignKey("border_catalog.id"))
+    bio: Mapped[str] = mapped_column(String(120), server_default="")
+    updated_at: Mapped[datetime] = mapped_column(
+        TIMESTAMP(timezone=True), server_default=func.now()
+    )
+
+
+class UserBorder(Base):
+    __tablename__ = "user_borders"
+
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    border_id: Mapped[str] = mapped_column(
+        ForeignKey("border_catalog.id"), primary_key=True
+    )
+    bought_at: Mapped[datetime] = mapped_column(
+        TIMESTAMP(timezone=True), server_default=func.now()
+    )
+    price_paid: Mapped[int] = mapped_column(Integer)
+
+
+class StarPayout(Base):
+    """Stars already paid in coins per source, so a result is never paid twice.
+    source = 'level:<courseId>:<position>' or 'judge:<caseId>'."""
+
+    __tablename__ = "star_payouts"
+    __table_args__ = (
+        CheckConstraint("paid_stars between 0 and 3", name="star_payouts_paid_check"),
+    )
+
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    source: Mapped[str] = mapped_column(Text, primary_key=True)
+    paid_stars: Mapped[int] = mapped_column(Integer)
+    updated_at: Mapped[datetime] = mapped_column(
+        TIMESTAMP(timezone=True), server_default=func.now()
+    )
+
+
+class CoinLedger(Base):
+    """Every coin change (+ earned, - spent), for audit and debugging."""
+
+    __tablename__ = "coin_ledger"
+    __table_args__ = (
+        CheckConstraint(
+            "reason in ('STARS', 'BUY_BORDER', 'MIGRATION')",
+            name="coin_ledger_reason_check",
+        ),
+        Index("coin_ledger_user_recent", "user_id", text("created_at desc")),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE")
+    )
+    delta: Mapped[int] = mapped_column(Integer)
+    reason: Mapped[str] = mapped_column(Text)  # STARS | BUY_BORDER | MIGRATION
+    source: Mapped[str | None] = mapped_column(
+        Text
+    )  # 'level:101:3', 'border:solid_blue'
+    multiplier: Mapped[Decimal | None] = mapped_column(Numeric(3, 1))
+    created_at: Mapped[datetime] = mapped_column(
         TIMESTAMP(timezone=True), server_default=func.now()
     )
 

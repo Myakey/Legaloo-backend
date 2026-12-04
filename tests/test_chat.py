@@ -15,6 +15,13 @@ CHUNK = Chunk(id="1", content="Penumpang wajib memakai helm.", source="Helm", sc
 
 
 @pytest.fixture
+def client(client: TestClient, auth: dict[str, str]) -> TestClient:
+    """Every chat test is signed in as Budi unless it says otherwise."""
+    client.headers.update(auth)
+    return client
+
+
+@pytest.fixture
 def gemini(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
     state: dict[str, Any] = {
         "chunks": [CHUNK],
@@ -232,6 +239,18 @@ def test_marker_rule_only_without_context(
 ) -> None:
     _ask(client)
     assert "[LUAR]" not in gemini["prompt"]
+
+
+def test_chat_requires_login(client: TestClient, gemini: dict[str, Any]) -> None:
+    body = {"query": "Apakah penumpang motor wajib pakai helm?", "voice_mode": False}
+    for headers in ({"Authorization": ""}, {"Authorization": "Bearer salah"}):
+        r = client.post("/chat", json=body, headers=headers)
+        assert r.status_code == 401
+        assert r.json() == {
+            "detail": "Sesi berakhir, silakan masuk lagi",
+            "field": None,
+        }
+    assert gemini["prompt"] is None  # no Gemini call without a login
 
 
 def test_blank_query_is_rejected(client: TestClient, gemini: dict[str, Any]) -> None:

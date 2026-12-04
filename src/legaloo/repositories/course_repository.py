@@ -3,8 +3,10 @@
 State, progress and the current course are computed here on every request,
 never stored. A learner sees only the active courses of their own jenjang that
 have at least one level. Within a jenjang the chapters unlock in order: a
-course opens once every earlier course (by number) is completed, which for a
-5-unit chapter means its exam was passed. `:course_id` optionally filters to
+course opens once every earlier course (by number) is completed or has its
+exam passed. (The exam is normally the last level, so these are the same; the
+second rule keeps a chapter open for learners who passed an exam before a
+PRACTICE level was inserted in front of it.) `:course_id` optionally filters to
 one course (the `cur` CTE still looks at all of them, so `is_current` is
 unchanged).
 """
@@ -81,12 +83,16 @@ done as (
 counts as (
   select v.id, v.number,
     (select count(*) from levels l where l.course_id = v.id) as n,
-    (select count(*) from done d where d.course_id = v.id) as n_done
+    (select count(*) from done d where d.course_id = v.id) as n_done,
+    exists (select 1 from done d join levels l on l.course_id = d.course_id
+              and l.position = d.level_position
+            where d.course_id = v.id and l.unit_kind = 'EXAM') as exam_passed
   from vis v
 ),
 opened as (
   select c.id, not exists (
-    select 1 from counts p where p.number < c.number and p.n_done < p.n) as is_open
+    select 1 from counts p where p.number < c.number
+      and p.n_done < p.n and not p.exam_passed) as is_open
   from counts c
 ),
 exam as (
@@ -111,7 +117,8 @@ select c.id, c.number, c.title, c.unit_number, c.unit_label, c.education_level,
   round((count(d.level_position)::numeric / count(l.position)),2) as progress,
   c.id = (select course_id from cur) as is_current,
   coalesce(sum(d.stars), 0) as stars,
-  count(*) filter (where l.unit_kind is null or l.unit_kind in ('QUIZ', 'EXAM')) as star_levels,
+  count(*) filter (where l.unit_kind is null
+                   or l.unit_kind in ('QUIZ', 'PRACTICE', 'EXAM')) as star_levels,
   coalesce((select n from judge where judge.course_id = c.id), 0) as judge_case_count,
   coalesce((select s from judge where judge.course_id = c.id), 0) as judge_stars,
   json_agg(json_build_object('id', l.position, 'type', l.type, 'title', l.title,

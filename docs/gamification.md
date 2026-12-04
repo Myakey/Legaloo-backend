@@ -89,7 +89,7 @@ AI costs money, so AI access is metered by learning (tokens come from studying).
 
 ## Dropped
 
-Cosmetics, the weekly story, seasonal events and the weekly leaderboard. They need too much content or add little for the demo.
+The weekly story, seasonal events and the weekly leaderboard. (Cosmetics came back on 2026-12-04 as the border shop, see below.) They need too much content or add little for the demo.
 
 ## Jenjang, units and chapter exams (2026-12-02)
 
@@ -98,8 +98,19 @@ The module's curriculum replaces the old 4 courses: each account belongs to one 
 - Units 1, 2 and 4 (material: INTRO, ILLUSTRATED, ADVANCED) give **no stars**: reading isn't a performance, and stars for it would inflate the leaderboard.
 - Unit 3 (QUIZ) uses the PRACTICE rule (3/3 → 3, 2/3 → 2, else 1). Some unit-3 levels contain a game (DRAG in SD bab 3, SPOT in SMP bab 6).
 - Unit 5 (EXAM, 10 questions) is graded by the server, because it gates the next chapter: ≥ 90 → 3, ≥ 80 → 2, ≥ 70 → 1. The recorded score is the first attempt (it never changes), retakes are unlimited practice, and passing (KKM 70) on any attempt opens the next chapter. Stars come from the first passing attempt and stay fixed, so retaking can't farm stars.
-- So a chapter is worth 6 stars. Judge Mode cases exist for SD bab 1–4 and SMP bab 3.
+- So a chapter is worth 6 stars (9 for SD bab 1 since its practice level, see below). Judge Mode cases exist for SD bab 1–4 and SMP bab 3.
 - Exams need a connection: they can't go through `/sync`, otherwise an offline client could report any score.
+
+## Coins, border shop and the practice level (2026-12-04)
+
+From the app team's update (`temps/gamifikasi/`, mirrored in the app's `data/Gamification.kt`). The server is the source of truth; the app only animates the numbers it gets back.
+
+- **Coins** reward improvement, not grinding: (new best − already paid) × 10 per star, so replaying a level for the same stars earns nothing. `star_payouts` records what was paid per source (`level:<courseId>:<position>`, `judge:<caseId>`) in the same transaction as the stars, so retries and re-syncs pay once.
+- **Weekly streak multiplier:** `min(streak, days since Monday WIB, 5)`, ×1.5 from day 3 and ×2 on day 5. It resets every Monday, so a long streak doesn't snowball, while studying several days in a row each week still pays off. It reuses the existing streak; nothing new is stored.
+- **Border shop:** 6 avatar borders (100–500 coins), purely cosmetic. A purchase locks the wallet row (`FOR UPDATE`), so two taps at once can't spend the same coins; `coins >= 0` is also a DB check.
+- **Old stars:** the first wallet access pays 10 coins per star already earned (no multiplier), once. Coins and borders kept on the phone are not imported, because the client can't be trusted with them; the bio can be moved once.
+- **Practice level** (`unitKind` PRACTICE, SD bab 1, before the exam): 3 drag-and-drop challenges, stars by the PRACTICE rule, and the exam opens after it. A chapter is open once the previous one is complete **or its exam was passed**, so learners who passed bab 1's exam before the practice level existed aren't locked out of bab 2.
+- Admin: `/admin-ui` has a Bingkai page (name, price, sold or not) and a Koin page (one account's wallet and `coin_ledger`).
 
 ## Demo script (about 3 minutes)
 
