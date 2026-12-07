@@ -1,7 +1,8 @@
-from fastapi import APIRouter
+from fastapi import APIRouter, Response
 
 from ...schemas.auth import (
     AuthResponse,
+    DeleteAccountRequest,
     EducationLevelRequest,
     LoginRequest,
     MeResponse,
@@ -37,3 +38,10 @@ async def me(user: CurrentUser) -> MeResponse:
 async def set_education_level(req: EducationLevelRequest, user: CurrentUser) -> UserOut:
     """Only for accounts without a jenjang yet; 409 once it is set."""
     return await auth_service.set_education_level(user, req)
+
+
+@router.delete("/me", status_code=204)
+async def delete_me(req: DeleteAccountRequest, user: CurrentUser) -> Response:
+    """Delete the account for good. Body {password}; the token stops working."""
+    await auth_service.delete_account(user, req)
+    return Response(status_code=204)

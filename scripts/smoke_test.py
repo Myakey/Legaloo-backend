@@ -221,6 +221,8 @@ def main() -> None:
     r = c.post("/chat", json={"query": "Halo?", "voice_mode": False})
     check("chat needs login 401", r.status_code == 401, r.text)
 
+    delete_account_checks(c)
+
     with c.stream(
         "POST",
         "/chat",
@@ -239,6 +241,30 @@ def main() -> None:
 
     print(f"\n{len(failures)} failed" if failures else "\nall passed")
     sys.exit(1 if failures else 0)
+
+
+def delete_account_checks(c: httpx.Client) -> None:
+    """Register a throwaway account, earn coins, then delete it."""
+    email = f"hapus-{uuid.uuid4().hex[:8]}@legaloo.id"
+    creds = {"email": email, "password": "rahasia123"}
+    r = c.post(
+        "/auth/register",
+        json={**creds, "name": "Akun Uji Hapus", "educationLevel": "SMP"},
+    )
+    check("delete: register throwaway", r.status_code == 201, r.text)
+    if r.status_code != 201:
+        return
+    auth = {"authorization": f"Bearer {r.json()['token']}"}
+    c.get("/me/wallet", headers=auth)  # creates wallet rows for the cascade
+
+    r = c.request("DELETE", "/me", headers=auth, json={"password": "salah1234"})
+    check("delete: wrong password 403", r.status_code == 403, r.text)
+    r = c.request("DELETE", "/me", headers=auth, json={"password": "rahasia123"})
+    check("delete: account deleted 204", r.status_code == 204, r.text)
+    r = c.get("/me", headers=auth)
+    check("delete: token dead 401", r.status_code == 401, r.text)
+    r = c.post("/auth/login", json=creds)
+    check("delete: login fails 401", r.status_code == 401, r.text)
 
 
 def wallet_checks(c: httpx.Client, auth: dict[str, str], coins: int) -> None:

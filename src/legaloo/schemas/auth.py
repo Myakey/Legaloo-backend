@@ -25,6 +25,10 @@ class EducationLevelRequest(CamelModel):
     education_level: str = ""  # SD | SMP | SMA, validated in auth_service
 
 
+class DeleteAccountRequest(CamelModel):
+    password: str = ""  # re-checked so a stolen token alone can't delete the account
+
+
 class UserOut(CamelModel):
     id: str
     name: str

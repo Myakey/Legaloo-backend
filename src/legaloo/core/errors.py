@@ -46,6 +46,8 @@ MSG_BORDER_NOT_FOUND = "Bingkai tidak ditemukan"
 MSG_BORDER_OWNED = "Kamu sudah punya bingkai ini."
 MSG_BORDER_NOT_OWNED = "Beli bingkai ini dulu sebelum dipakai."
 MSG_BIO_TOO_LONG = "Biodata maksimal 120 karakter"
+MSG_WRONG_PASSWORD = "Kata sandi salah"
+MSG_LAST_ADMIN = "Akun admin terakhir tidak bisa dihapus"
 
 
 def msg_coins_short(missing: int) -> str:

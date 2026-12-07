@@ -3,11 +3,19 @@
 import re
 
 from ..core import security
-from ..core.errors import MSG_LEVEL_ALREADY_SET, MSG_PICK_LEVEL, AppError
+from ..core.errors import (
+    MSG_LAST_ADMIN,
+    MSG_LEVEL_ALREADY_SET,
+    MSG_PICK_LEVEL,
+    MSG_UNAUTHORIZED,
+    MSG_WRONG_PASSWORD,
+    AppError,
+)
 from ..repositories import user_repository
 from ..repositories.user_repository import EmailTakenError, UserRow
 from ..schemas.auth import (
     AuthResponse,
+    DeleteAccountRequest,
     EducationLevelRequest,
     LoginRequest,
     RegisterRequest,
@@ -117,3 +125,18 @@ async def set_education_level(user: UserRow, req: EducationLevelRequest) -> User
     if updated is None:  # set by a concurrent request
         raise AppError(409, MSG_LEVEL_ALREADY_SET, "educationLevel")
     return user_out(updated)
+
+
+async def delete_account(user: UserRow, req: DeleteAccountRequest) -> None:
+    """Permanently delete the account and all its data (progress, stars, coins,
+    borders, exam and Judge attempts). A wrong password is 403, not 401, so the app
+    doesn't mistake it for an expired session and log the user out."""
+    if not req.password:
+        raise _invalid("Kata sandi wajib diisi", "password")
+    if not await security.verify_password(req.password, user.password_hash):
+        raise AppError(403, MSG_WRONG_PASSWORD, "password")
+    result = await user_repository.delete(user.id)
+    if result == "last_admin":
+        raise AppError(409, MSG_LAST_ADMIN, None)
+    if result == "missing":  # deleted by a concurrent request
+        raise AppError(401, MSG_UNAUTHORIZED)

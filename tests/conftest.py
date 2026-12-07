@@ -175,6 +175,15 @@ class FakeDB:
         self.users[uid] = UserRow(*list(u.__dict__.values())[:6], level)
         return self.users[uid]
 
+    async def delete(self, uid: str) -> str:
+        if uid not in self.users:
+            return "missing"
+        admins = [u for u in self.users.values() if u.is_admin]
+        if self.users[uid].is_admin and len(admins) == 1:
+            return "last_admin"
+        del self.users[uid]  # the real DB cascades; the tests only check the user
+        return "deleted"
+
     # --- course_repository
     def _courses(self, uid: str, level: str | None) -> list[CourseState]:
         """Mirrors db/queries.sql. Simplification: the chapter lock (a course opens
@@ -520,7 +529,13 @@ def fake_db(monkeypatch: pytest.MonkeyPatch) -> FakeDB:
     db.minutes_today[BUDI_ID] = 6
     db.past_streak[BUDI_ID] = 7
 
-    for name in ("get_by_email", "get_by_id", "create", "set_education_level"):
+    for name in (
+        "get_by_email",
+        "get_by_id",
+        "create",
+        "set_education_level",
+        "delete",
+    ):
         monkeypatch.setattr(user_repository, name, getattr(db, name))
     monkeypatch.setattr(exam_repository, "summary", db.exam_summary)
     monkeypatch.setattr(exam_repository, "lock", db.exam_lock)

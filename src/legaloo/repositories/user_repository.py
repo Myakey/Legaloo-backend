@@ -3,6 +3,7 @@
 import uuid
 from dataclasses import dataclass
 
+from sqlalchemy import delete as sql_delete
 from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 
@@ -100,3 +101,22 @@ async def set_role(email: str, role: str) -> UserRow | None:
         u.role = role
         await s.flush()
     return _row(u)
+
+
+async def delete(user_id: str) -> str:
+    """Delete the account; every user-owned row goes with it (ON DELETE CASCADE).
+
+    Returns "deleted", "missing" or "last_admin". The admin rows are locked first,
+    so two admins deleting themselves at once can't leave the site with none.
+    """
+    uid = uuid.UUID(user_id)
+    async with db.transaction() as s:
+        admins = (
+            await s.scalars(
+                select(User.id).where(User.role == "ADMIN").with_for_update()
+            )
+        ).all()
+        if uid in admins and len(admins) == 1:
+            return "last_admin"
+        gone = await s.scalar(sql_delete(User).where(User.id == uid).returning(User.id))
+    return "deleted" if gone is not None else "missing"
